@@ -2,7 +2,7 @@
 id: deploy-cloud-ovhcloud
 title: "OVHcloud: single node and fleet with Terraform"
 sidebar_label: OVHcloud
-description: "Deploy query-on-demand on OVHcloud Public Cloud with Terraform: one VM with managed PostgreSQL and Object Storage, or a fleet of VMs behind an Octavia load balancer, Docker under systemd, no Kubernetes."
+description: "Deploy quack-on-demand on OVHcloud Public Cloud with Terraform: one VM with managed PostgreSQL and Object Storage, or a fleet of VMs behind an Octavia load balancer, Docker under systemd, no Kubernetes."
 keywords: ["ovhcloud", "ovh public cloud", "terraform", "duckdb deployment", "managed postgresql", "object storage", "octavia", "load balancer", "fleet", "no kubernetes", "sovereign cloud"]
 ---
 
@@ -14,7 +14,7 @@ The OVHcloud stacks come in two shapes:
 - **Single node**: one VM runs the QoD manager and spawns its DuckDB nodes locally (the local runtime of [Single-server production deployment](./deploy-single-server.md)).
 - **Fleet**: `worker_count` VMs each run one fleet worker (one query node), and the first `manager_count` of them also run a manager, active-active (the runtime of [Fleet deployment](./deploy-fleet.md)).
 
-Both run the pinned `starlakeai/query-on-demand` Docker image under systemd, on the host network. There is no Kubernetes. The Terraform lives in the `starlake-ai/qod-deployment` repository, folder [`terraform/ovhcloud/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud): `single-node/` and `fleet/` are the two stacks, `modules/` holds the provider modules they share.
+Both run the pinned `starlakeai/quack-on-demand` Docker image under systemd, on the host network. There is no Kubernetes. The Terraform lives in the `starlake-ai/qod-deployment` repository, folder [`terraform/ovhcloud/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud): `single-node/` and `fleet/` are the two stacks, `modules/` holds the provider modules they share.
 
 ## Architecture
 
@@ -31,7 +31,7 @@ nodes:
   clients: {label: SQL clients, kind: client, detail: flightsql_allowed_cidrs}
   operator: {label: Operator, kind: person, detail: operator_cidr}
   sg: {label: Security group qod-edge, kind: gateway, in: ovh}
-  unit: {label: query-on-demand.service, kind: server, accent: true, in: vm, detail: [container qod-manager, ":31338 FlightSQL, TLS", ":20900 REST and UI, closed"]}
+  unit: {label: quack-on-demand.service, kind: server, accent: true, in: vm, detail: [container qod-manager, ":31338 FlightSQL, TLS", ":20900 REST and UI, closed"]}
   scratch: {label: Scratch disk, kind: database, in: vm, detail: ["local NVMe (i1-*) or root disk", DuckDB spill]}
   pg: {label: Public Cloud Databases for PostgreSQL, kind: database, in: ovh, detail: ["essential, db1-4", private network only]}
   s3: {label: Object Storage bucket, kind: bucket, in: ovh, detail: [qod-ducklake-xxxxxxxx, bucket-scoped S3 credential]}
@@ -108,7 +108,7 @@ Every VM runs three containers under systemd:
 
 | Container (unit) | On | Role |
 |---|---|---|
-| `qod-manager` (`query-on-demand`) | The first `manager_count` VMs | A manager replica with `QOD_RUNTIME_TYPE=fleet` and `QOD_HA_ENABLED=true`; leadership is elected through PostgreSQL. Its own `QOD_INTERNAL_URL` is `http://<its ip>:20901`, for node callbacks. |
+| `qod-manager` (`quack-on-demand`) | The first `manager_count` VMs | A manager replica with `QOD_RUNTIME_TYPE=fleet` and `QOD_HA_ENABLED=true`; leadership is elected through PostgreSQL. Its own `QOD_INTERNAL_URL` is `http://<its ip>:20901`, for node callbacks. |
 | `qod-worker` (`qod-worker`) | Every VM | `qod fleet join` in the same image: one query node on port `21900`, named `qodfleet-w<i>`. |
 | `qod-haproxy` (`qod-haproxy`) | Every VM | HAProxy `haproxy:3.0.31` on `127.0.0.1:20990`, balancing over every manager's port `20900`, health-checked on `GET /health` every 2 s. The worker heartbeats to it, so it keeps a live manager when one dies. |
 
@@ -149,7 +149,7 @@ The fleet always uses managed PostgreSQL and Object Storage: a node can land on 
 
 **SSH path.** Single node, public mode: `ssh ubuntu@<manager_public_ip>`. Single node, private mode: from a host that reaches the private network, `ssh ubuntu@<manager_private_ip>`. Fleet: `ssh ubuntu@<lb_address>` lands on manager 0; every other VM is `ssh -J ubuntu@<lb_address> ubuntu@<ip>`. If manager 0 is down, the load balancer has no SSH path to the fleet.
 
-**Secrets.** No secret is a Terraform output. The manager settings, including `QOD_ADMIN_PASSWORD`, `QOD_PG_PASSWORD` and the `QOD_S3_*` keys, live in `/etc/query-on-demand.env` (root, mode 600), written with a quoted heredoc so no value is shell-expanded. The fleet join token is also in `/etc/qod/worker.env` on every VM, and the local PostgreSQL password in `/etc/qod-postgres.env`. Docker hands the values to the containers with `--env-file`. They do sit in the Terraform state, so protect the state file. A preflight step refuses to start the manager when the admin password is shorter than 12 characters or a default-like value.
+**Secrets.** No secret is a Terraform output. The manager settings, including `QOD_ADMIN_PASSWORD`, `QOD_PG_PASSWORD` and the `QOD_S3_*` keys, live in `/etc/quack-on-demand.env` (root, mode 600), written with a quoted heredoc so no value is shell-expanded. The fleet join token is also in `/etc/qod/worker.env` on every VM, and the local PostgreSQL password in `/etc/qod-postgres.env`. Docker hands the values to the containers with `--env-file`. They do sit in the Terraform state, so protect the state file. A preflight step refuses to start the manager when the admin password is shorter than 12 characters or a default-like value.
 
 **Instance metadata.** OpenStack user data, which carries these secrets, can be re-read from `http://169.254.169.254` by any local process. Cloud-init first installs an nftables rule that drops traffic to `169.254.169.254` from every non-root uid, which covers the containers too since they run as uid 1000 on the host network. Fleet VMs and private-mode single nodes read their user data from a config drive instead of the metadata service. Docker runs with `"bridge": "none"` and `"iptables": false`, so no container port is published around the host filter.
 
@@ -209,7 +209,7 @@ See also [Hardening](./hardening.md), [TLS](./tls.md) and [Authenticating](../co
 
    ```bash
    IP=$(terraform output -raw manager_public_ip)    # network_mode = "private": manager_private_ip
-   ssh ubuntu@"$IP" 'sudo cloud-init status --wait && systemctl is-active query-on-demand'
+   ssh ubuntu@"$IP" 'sudo cloud-init status --wait && systemctl is-active quack-on-demand'
    ssh ubuntu@"$IP" 'curl -s http://127.0.0.1:20900/health; curl -s http://127.0.0.1:20900/ready'
    ```
 
@@ -307,14 +307,14 @@ sudo journalctl CONTAINER_NAME=qod-manager -f
 ```
 
 ```bash
-sudo journalctl -u query-on-demand
+sudo journalctl -u quack-on-demand
 ```
 
 On a local-PostgreSQL single node, `sudo journalctl CONTAINER_NAME=qod-postgres`. On fleet VMs, the same pattern for `CONTAINER_NAME=qod-worker` and `CONTAINER_NAME=qod-haproxy`, and `journalctl -u qod-worker` and `journalctl -u qod-haproxy` for the units.
 
-**Upgrade in place (single node).** Set `QOD_VERSION=<new>` in `/etc/query-on-demand.env`, then `sudo systemctl restart query-on-demand`; the unit pulls the new tag once. Set the same `qod_version` in `terraform.tfvars` too: a later rebuild runs whatever tag Terraform renders into cloud-init. Changing `qod_version` there changes the user data and replaces the VM on the next `terraform apply`. Read [Upgrading](../upgrading/to-0-11.md) before a version jump.
+**Upgrade in place (single node).** Set `QOD_VERSION=<new>` in `/etc/quack-on-demand.env`, then `sudo systemctl restart quack-on-demand`; the unit pulls the new tag once. Set the same `qod_version` in `terraform.tfvars` too: a later rebuild runs whatever tag Terraform renders into cloud-init. Changing `qod_version` there changes the user data and replaces the VM on the next `terraform apply`. Read [Upgrading](../upgrading/to-0-11.md) before a version jump.
 
-**Rolling upgrade (fleet).** Managers one at a time first, then the other VMs: set `QOD_VERSION=<new>` in `/etc/query-on-demand.env` (managers) and in `/etc/qod/worker.env` (every VM), then `sudo systemctl restart query-on-demand` and `sudo systemctl restart qod-worker`. Set the same `qod_version` in `terraform.tfvars`, or a later replacement brings back the old tag. Changing it there changes every VM's cloud-init: the next `terraform apply` replaces all VMs, managers included, in one go.
+**Rolling upgrade (fleet).** Managers one at a time first, then the other VMs: set `QOD_VERSION=<new>` in `/etc/quack-on-demand.env` (managers) and in `/etc/qod/worker.env` (every VM), then `sudo systemctl restart quack-on-demand` and `sudo systemctl restart qod-worker`. Set the same `qod_version` in `terraform.tfvars`, or a later replacement brings back the old tag. Changing it there changes every VM's cloud-init: the next `terraform apply` replaces all VMs, managers included, in one go.
 
 **Rebuild (single node).**
 

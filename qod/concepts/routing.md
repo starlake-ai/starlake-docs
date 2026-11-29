@@ -23,7 +23,7 @@ The router classifies a statement with a cheap, keyword-based pass, not the full
 
 This is deliberately separate from authorization: routing wants a fast three-way read/write/DDL answer, while the node judges the plan DuckDB binds. The `FROM` keyword covers DuckDB's FROM-first shorthand; `EXPLAIN` is treated as read-side by convention.
 
-The keyword lists are operator-tunable under `query-on-demand.statementClassifier.*` (the `QOD_CLASSIFIER_*` env vars). A configured list **replaces** the built-in default rather than extending it, so to add one keyword you copy the default list and append. An empty or whitespace-only value collapses that bucket to "never matches", which fails closed (the statement falls to `Other` and routes like a read) rather than fails open. See the [Configuration reference](/qod/reference/configuration).
+The keyword lists are operator-tunable under `quack-on-demand.statementClassifier.*` (the `QOD_CLASSIFIER_*` env vars). A configured list **replaces** the built-in default rather than extending it, so to add one keyword you copy the default list and append. An empty or whitespace-only value collapses that bucket to "never matches", which fails closed (the statement falls to `Other` and routes like a read) rather than fails open. See the [Configuration reference](/qod/reference/configuration).
 
 ## Node roles and role matching
 

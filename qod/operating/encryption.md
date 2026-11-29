@@ -71,7 +71,7 @@ Refused. An in-memory database stores nothing at rest, so the flag would be mean
 
 ## Requiring encryption deployment-wide
 
-Set `QOD_REQUIRE_ENCRYPTION=true` (`query-on-demand.requireEncryption`) and the manager refuses to
+Set `QOD_REQUIRE_ENCRYPTION=true` (`quack-on-demand.requireEncryption`) and the manager refuses to
 create an unencrypted database, over REST and through
 [manifest import](manifest.md) alike. `kind=memory` is refused outright while the policy is on.
 

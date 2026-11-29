@@ -19,7 +19,7 @@ sbt scalafmtAll         # format (scalafmt, scala3 dialect, maxColumn 100)
 Run a single test class or one test by name:
 
 ```bash
-sbt "testOnly ai.starlake.query.route.RouterSpec"
+sbt "testOnly ai.starlake.quack.route.RouterSpec"
 sbt "testOnly *RouterSpec -- -z 'picks the least-loaded'"
 ```
 

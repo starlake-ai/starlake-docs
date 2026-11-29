@@ -535,8 +535,8 @@ QoD has **two independent auth planes**, configured separately:
 
 | Plane | What it protects | Config block |
 |---|---|---|
-| FlightSQL data plane | SQL clients on `:31338` (JDBC/ADBC, BI tools) and DuckDB clients on the native Quack front door `:9494` (same handshake and providers) | `query-flightsql.auth.*` (`QOD_AUTH_*`) |
-| Management plane | Admin UI + REST on `:20900` | `query-on-demand.auth.management.*` (`QOD_MGMT_*`) |
+| FlightSQL data plane | SQL clients on `:31338` (JDBC/ADBC, BI tools) and DuckDB clients on the native Quack front door `:9494` (same handshake and providers) | `quack-flightsql.auth.*` (`QOD_AUTH_*`) |
+| Management plane | Admin UI + REST on `:20900` | `quack-on-demand.auth.management.*` (`QOD_MGMT_*`) |
 
 A common production posture: admin UI on corporate SSO, SQL clients on database passwords or bearer JWTs, with database auth kept as break-glass.
 
@@ -694,7 +694,7 @@ Add to `prometheus.yml`:
 
 ```yaml
 scrape_configs:
-  - job_name: query-on-demand
+  - job_name: quack-on-demand
     metrics_path: /metrics
     scrape_interval: 15s
     static_configs:
@@ -742,7 +742,7 @@ Panels cover: overview stats (total QPS, error rate, active sessions, sessions i
 
 ## 9. One host as containers
 
-The repository's [`deploy/host/container/`](https://github.com/starlake-ai/qod/tree/main/deploy/host/container) installs QoD on one Linux server as containers instead of the native layout above: the manager and its [fleet](deploy-fleet.md) workers, all from the one image `starlakeai/query-on-demand`, on Docker Engine, under systemd. Each node runs in a worker container of its own, so each gets its own memory and CPU limits, and a node that hits its memory cap loses only itself. It needs a release of 0.14.2 or later, whose image also runs the worker role.
+The repository's [`deploy/host/container/`](https://github.com/starlake-ai/qod/tree/main/deploy/host/container) installs QoD on one Linux server as containers instead of the native layout above: the manager and its [fleet](deploy-fleet.md) workers, all from the one image `starlakeai/quack-on-demand`, on Docker Engine, under systemd. Each node runs in a worker container of its own, so each gets its own memory and CPU limits, and a node that hits its memory cap loses only itself. It needs a release of 0.14.2 or later, whose image also runs the worker role.
 
 ```
 one host: Docker Engine 24+, compose v2, cgroup v2
@@ -789,7 +789,7 @@ QOD_S3_REGION=us-east-1
 | `--postgres bundled` | `external` | A `postgres:16` container on `127.0.0.1:5432` with a daily dump. **Preview**, single host only: the durable state then lives on this host. Leave `QOD_PG_HOST`, `QOD_PG_USER` and `QOD_PG_PASSWORD` out of the settings file. |
 | `--data-dir DIR` | none | A filesystem data path, mounted at the same path in every container, instead of object storage. Exclusive with `QOD_DUCKLAKE_DATA_PATH`; no managed storage, and no second host until the data moves to S3. |
 | `--spill-root DIR` | `/fastdisk/qod-spill` | One spill folder per worker under it, mounted at `/duckdb-tmp`. Its parent must exist: mount a fast local disk there. |
-| `--image REPO`, `--no-pull` | `starlakeai/query-on-demand` | Another image repository, or an image already on the host. |
+| `--image REPO`, `--no-pull` | `starlakeai/quack-on-demand` | Another image repository, or an image already on the host. |
 | `--no-verify` | | Skip the image's signature check, for an image you built yourself. |
 | `--name NAME` | the short host name | Prefix of the worker names (`NAME-w1`, ...). |
 | `--skip-smoke` | | Skip the smoke test at the end. |

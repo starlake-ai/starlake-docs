@@ -6,7 +6,7 @@
 
 **Architecture:** `static/openapi.yaml` (regenerated from the v0.8.3 tag) is the single version source; `docusaurus.config.js` extracts `info.version` into `customFields.qodVersion`; a custom navbar item component renders the badge only on `/qod` routes. The CLI audit uses a click-introspection walk of the v0.8.3 Typer app as ground truth, diffed against the five QoD CLI docs pages.
 
-**Tech Stack:** Docusaurus 3.9.2 (React, CSS modules), sbt (`genOpenApi` in query-on-demand), Python/uv (qod CLI is a Typer app).
+**Tech Stack:** Docusaurus 3.9.2 (React, CSS modules), sbt (`genOpenApi` in quack-on-demand), Python/uv (qod CLI is a Typer app).
 
 ## Global Constraints
 
@@ -27,7 +27,7 @@
 **Interfaces:**
 - Produces: `static/openapi.yaml` whose `info:` block contains `version: 0.8.3`. Task 2 reads it; Task 4 reuses the worktree created here.
 
-- [ ] **Step 1: Create a v0.8.3 worktree of query-on-demand**
+- [ ] **Step 1: Create a v0.8.3 worktree of quack-on-demand**
 
 ```bash
 git -C /Users/hayssams/git/public/quack-on-demand worktree add /private/tmp/claude-501/-Users-hayssams-git-public-starlake-docs/fc8dc047-c6d7-45ba-ab41-65bc787d1a61/scratchpad/qod-0.8.3 v0.8.3
@@ -130,7 +130,7 @@ git add docusaurus.config.js && git commit -m "feat(qod): expose qodVersion from
 - Create: `src/components/QodVersionBadge/index.js`
 - Create: `src/components/QodVersionBadge/styles.module.css`
 - Create: `src/theme/NavbarItem/ComponentTypes.js`
-- Modify: `docusaurus.config.js` (navbar `items`, right after the "Query on Demand" entry around line 105-109)
+- Modify: `docusaurus.config.js` (navbar `items`, right after the "Quack on Demand" entry around line 105-109)
 
 **Interfaces:**
 - Consumes: `customFields.qodVersion` from Task 2.
@@ -161,7 +161,7 @@ export default function QodVersionBadge() {
     <Link
       to="pathname:///api/"
       className={styles.badge}
-      title="Query on Demand REST API reference"
+      title="Quack on Demand REST API reference"
     >
       v{version}
     </Link>
@@ -219,7 +219,7 @@ In `docusaurus.config.js`, right after the existing block
 ```js
         !isBlog ? {
           to: "/qod",
-          label: "Query on Demand",
+          label: "Quack on Demand",
           position: "left",
         } : null,
 ```
@@ -254,7 +254,7 @@ Expected: first prints `v0.8.3` (badge present on the QoD page); second prints `
 
 - [ ] **Step 7: Visual check**
 
-Run `yarn start`, open `/qod`, confirm the pill next to "Query on Demand" in light and dark themes, click it to reach `/api/`, then navigate to `/starflow` and confirm it disappears. Stop the dev server.
+Run `yarn start`, open `/qod`, confirm the pill next to "Quack on Demand" in light and dark themes, click it to reach `/api/`, then navigate to `/starflow` and confirm it disappears. Stop the dev server.
 
 - [ ] **Step 8: Commit**
 

@@ -86,20 +86,20 @@ Set `QOD_RUNTIME_TYPE=fleet`, a join token and this manager's internal URL. Ever
 
 | Key | Env var | Default | Meaning |
 |---|---|---|---|
-| `query-on-demand.runtimeType` | `QOD_RUNTIME_TYPE` | `local` | Set to `fleet`. |
-| `query-on-demand.fleet.joinToken` | `QOD_FLEET_JOIN_TOKEN` | (none) | Shared secret every fleet heartbeat carries. Required: the manager refuses to boot in fleet mode without it. |
-| `query-on-demand.nodeAuthz.internalUrl` | `QOD_INTERNAL_URL` | (none in fleet mode) | This manager's own plain `http://` address on the servers' private network, which nodes call for their authorization verdicts. It names the verdict listener's port, the REST port plus one unless `QOD_INTERNAL_PORT` sets another (`http://10.0.3.2:20901`); a URL naming the REST port is refused at boot. Required: the manager refuses to boot in fleet mode without it. Under HA, one per replica, never a load balancer: each node calls the replica that minted its session handle. Boot prints `node decide URL: <url>`. |
-| `query-on-demand.fleet.heartbeatSec` | `QOD_FLEET_HEARTBEAT_SEC` | `5` | Heartbeat interval. The manager returns it in every reply, so every server follows this one setting. |
-| `query-on-demand.fleet.heartbeatTimeoutSec` | `QOD_FLEET_HEARTBEAT_TIMEOUT_SEC` | `30` | Silence beyond this marks a server `unreachable`. Must be greater than `heartbeatSec`. |
-| `query-on-demand.fleet.reassignAfterSec` | `QOD_FLEET_REASSIGN_AFTER_SEC` | `600` | Silence beyond this marks a server `dead` and moves its node to a free server. `0` moves it as soon as the server is unreachable, `-1` never moves it. Otherwise must be at least `heartbeatTimeoutSec`. |
-| `query-on-demand.fleet.startupTimeoutSec` | `QOD_FLEET_STARTUP_TIMEOUT_SEC` | `120` | How long the manager waits for a server to report its new node running before giving the server back. |
-| `query-on-demand.fleet.stopTimeoutSec` | `QOD_FLEET_STOP_TIMEOUT_SEC` | `60` | How long the manager waits for a server to report a node stopped. A stop never fails: an unreachable server stops its node on its next heartbeat. |
-| `query-on-demand.fleet.ephemeral` | `QOD_FLEET_EPHEMERAL` | `fleet` | Where maintenance and branch-merge nodes run: `fleet` claims a server, `local` runs them on the manager host. See [Ephemeral nodes](#ephemeral-nodes). |
-| `query-on-demand.fleet.autoApprove` | `QOD_FLEET_AUTO_APPROVE` | `0.0.0.0/0,::/0` | Comma-separated CIDRs. A server whose heartbeat comes from one of them is approved as it joins; any other waits for `qod fleet approve`. Empty approves no one automatically. See [Join approval](#join-approval). |
-| `query-on-demand.fleet.trustedProxies` | `QOD_FLEET_TRUSTED_PROXIES` | (none) | Comma-separated CIDRs of the proxies and load balancers in front of the manager. Only their `X-Forwarded-For` header is believed when resolving a heartbeat's address. |
-| `query-on-demand.fleet.nodePgHost` | `QOD_FLEET_NODE_PG_HOST` | (none) | Address servers dial for the managed Postgres when it differs from the manager's own, for example when the manager reaches it by a container-only name. Replaces `pgHost` in the assignments of databases on the default metastore only. |
-| `query-on-demand.fleet.nodePgPort` | `QOD_FLEET_NODE_PG_PORT` | (none) | Port servers dial for the managed Postgres. Replaces `pgPort` only where it equals the default metastore's port. |
-| `query-on-demand.fleet.nodeS3Endpoint` | `QOD_FLEET_NODE_S3_ENDPOINT` | (none) | S3 endpoint (`host[:port]`) servers dial for the manager's default store when it differs from the manager's own `QOD_S3_ENDPOINT`. Replaces `QOD_S3_ENDPOINT` in the store settings of assignments only, for nodes whose database has no store of its own. |
+| `quack-on-demand.runtimeType` | `QOD_RUNTIME_TYPE` | `local` | Set to `fleet`. |
+| `quack-on-demand.fleet.joinToken` | `QOD_FLEET_JOIN_TOKEN` | (none) | Shared secret every fleet heartbeat carries. Required: the manager refuses to boot in fleet mode without it. |
+| `quack-on-demand.nodeAuthz.internalUrl` | `QOD_INTERNAL_URL` | (none in fleet mode) | This manager's own plain `http://` address on the servers' private network, which nodes call for their authorization verdicts. It names the verdict listener's port, the REST port plus one unless `QOD_INTERNAL_PORT` sets another (`http://10.0.3.2:20901`); a URL naming the REST port is refused at boot. Required: the manager refuses to boot in fleet mode without it. Under HA, one per replica, never a load balancer: each node calls the replica that minted its session handle. Boot prints `node decide URL: <url>`. |
+| `quack-on-demand.fleet.heartbeatSec` | `QOD_FLEET_HEARTBEAT_SEC` | `5` | Heartbeat interval. The manager returns it in every reply, so every server follows this one setting. |
+| `quack-on-demand.fleet.heartbeatTimeoutSec` | `QOD_FLEET_HEARTBEAT_TIMEOUT_SEC` | `30` | Silence beyond this marks a server `unreachable`. Must be greater than `heartbeatSec`. |
+| `quack-on-demand.fleet.reassignAfterSec` | `QOD_FLEET_REASSIGN_AFTER_SEC` | `600` | Silence beyond this marks a server `dead` and moves its node to a free server. `0` moves it as soon as the server is unreachable, `-1` never moves it. Otherwise must be at least `heartbeatTimeoutSec`. |
+| `quack-on-demand.fleet.startupTimeoutSec` | `QOD_FLEET_STARTUP_TIMEOUT_SEC` | `120` | How long the manager waits for a server to report its new node running before giving the server back. |
+| `quack-on-demand.fleet.stopTimeoutSec` | `QOD_FLEET_STOP_TIMEOUT_SEC` | `60` | How long the manager waits for a server to report a node stopped. A stop never fails: an unreachable server stops its node on its next heartbeat. |
+| `quack-on-demand.fleet.ephemeral` | `QOD_FLEET_EPHEMERAL` | `fleet` | Where maintenance and branch-merge nodes run: `fleet` claims a server, `local` runs them on the manager host. See [Ephemeral nodes](#ephemeral-nodes). |
+| `quack-on-demand.fleet.autoApprove` | `QOD_FLEET_AUTO_APPROVE` | `0.0.0.0/0,::/0` | Comma-separated CIDRs. A server whose heartbeat comes from one of them is approved as it joins; any other waits for `qod fleet approve`. Empty approves no one automatically. See [Join approval](#join-approval). |
+| `quack-on-demand.fleet.trustedProxies` | `QOD_FLEET_TRUSTED_PROXIES` | (none) | Comma-separated CIDRs of the proxies and load balancers in front of the manager. Only their `X-Forwarded-For` header is believed when resolving a heartbeat's address. |
+| `quack-on-demand.fleet.nodePgHost` | `QOD_FLEET_NODE_PG_HOST` | (none) | Address servers dial for the managed Postgres when it differs from the manager's own, for example when the manager reaches it by a container-only name. Replaces `pgHost` in the assignments of databases on the default metastore only. |
+| `quack-on-demand.fleet.nodePgPort` | `QOD_FLEET_NODE_PG_PORT` | (none) | Port servers dial for the managed Postgres. Replaces `pgPort` only where it equals the default metastore's port. |
+| `quack-on-demand.fleet.nodeS3Endpoint` | `QOD_FLEET_NODE_S3_ENDPOINT` | (none) | S3 endpoint (`host[:port]`) servers dial for the manager's default store when it differs from the manager's own `QOD_S3_ENDPOINT`. Replaces `QOD_S3_ENDPOINT` in the store settings of assignments only, for nodes whose database has no store of its own. |
 
 Invalid combinations (a timeout not above the heartbeat, an unknown `ephemeral` value, a malformed CIDR) are refused at boot with a message naming the key.
 
@@ -314,7 +314,7 @@ The server and the manager must run the same release: a server on an earlier rel
 
 ## Run servers as Docker containers
 
-The manager and the servers can all be containers, from the same image. `starlakeai/query-on-demand` runs the manager by default and a fleet server with the `worker` argument: `qod fleet join` as a non-root user, with `qod-node`, its `libduckdb` and every DuckDB extension a node loads, so a server needs no outbound network. Each server is one container, at the manager's version:
+The manager and the servers can all be containers, from the same image. `starlakeai/quack-on-demand` runs the manager by default and a fleet server with the `worker` argument: `qod fleet join` as a non-root user, with `qod-node`, its `libduckdb` and every DuckDB extension a node loads, so a server needs no outbound network. Each server is one container, at the manager's version:
 
 ```bash
 docker run -d --name qod-worker --restart unless-stopped --stop-timeout 70 \
@@ -324,7 +324,7 @@ docker run -d --name qod-worker --restart unless-stopped --stop-timeout 70 \
   -e QOD_FLEET_NAME=srv-07 \
   -e QOD_FLEET_ADVERTISE_HOST=10.0.3.17 \
   -e QOD_FLEET_NODE_PORT=21900 \
-  starlakeai/query-on-demand:latest worker
+  starlakeai/quack-on-demand:latest worker
 ```
 
 `starlakeai/quack-on-demand-worker` is a deprecated alias of the same image in its worker role, published for two releases after 0.14.2. In Docker Compose, use the image with `command: [worker]`.
@@ -355,7 +355,7 @@ healthcheck: { test: [CMD, qod, healthcheck, worker], interval: 15s, timeout: 5s
 
 **Capacity follows the container's limits.** The server reports the smaller of the host's resources and the container's cgroup limits (v1 or v2), so `docker run --memory 8g --cpus 4` reports 8 GiB and 4 CPUs, and a pool asking for `--memory 16Gi` is never placed there.
 
-**The manager as a container.** Run `starlakeai/query-on-demand` with `QOD_RUNTIME_TYPE=fleet`, the same `QOD_FLEET_JOIN_TOKEN`, an object-storage data path and the store's keys. When the manager reaches the metastore Postgres by a name the servers cannot resolve (a compose service name such as `postgres`), set `QOD_FLEET_NODE_PG_HOST` (and `QOD_FLEET_NODE_PG_PORT` if the published port differs) to the address the servers use; likewise `QOD_FLEET_NODE_S3_ENDPOINT` for the default store's endpoint. Only assignments change: the manager keeps its own address, and a database on its own Postgres is left as is, so that Postgres and any object-store endpoint a database sets must be reachable from the manager and every server under the same address.
+**The manager as a container.** Run `starlakeai/quack-on-demand` with `QOD_RUNTIME_TYPE=fleet`, the same `QOD_FLEET_JOIN_TOKEN`, an object-storage data path and the store's keys. When the manager reaches the metastore Postgres by a name the servers cannot resolve (a compose service name such as `postgres`), set `QOD_FLEET_NODE_PG_HOST` (and `QOD_FLEET_NODE_PG_PORT` if the published port differs) to the address the servers use; likewise `QOD_FLEET_NODE_S3_ENDPOINT` for the default store's endpoint. Only assignments change: the manager keeps its own address, and a database on its own Postgres is left as is, so that Postgres and any object-store endpoint a database sets must be reachable from the manager and every server under the same address.
 
 **Approval behind Docker NAT.** The manager may see a gateway address as a server's source rather than its advertised host. The default `QOD_FLEET_AUTO_APPROVE` admits it; a narrowed list must include that address (`qod fleet servers` shows it in the source column).
 

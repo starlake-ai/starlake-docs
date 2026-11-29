@@ -406,7 +406,7 @@ Every error answered to a policy holder leaves out DuckDB's excerpt of the state
 
 ### Kill switches
 
-Column-level and row-level security ship **enabled by default**. `query-on-demand.cls.enabled = false` (env `QOD_CLS_ENABLED=false`) stops the manager signing column policies into handles and the gateway's checks from applying them, so every mask and deny is dropped, for every tenant; `query-on-demand.rls.enabled = false` (`QOD_RLS_ENABLED=false`) does the same for row policies. The two are independent. Set the same value on every manager replica and restart them; treat either as a kill switch for an incident, not a setting to run with.
+Column-level and row-level security ship **enabled by default**. `quack-on-demand.cls.enabled = false` (env `QOD_CLS_ENABLED=false`) stops the manager signing column policies into handles and the gateway's checks from applying them, so every mask and deny is dropped, for every tenant; `quack-on-demand.rls.enabled = false` (`QOD_RLS_ENABLED=false`) does the same for row policies. The two are independent. Set the same value on every manager replica and restart them; treat either as a kill switch for an incident, not a setting to run with.
 
 ### Effective policies and caching
 
@@ -568,7 +568,7 @@ The release that introduces the built-in roles and groups also renames the user 
 
 - **Stop every manager replica, then start them all on the new version.** There is no rolling upgrade across this release: once the schema migration renames the column, a replica still on the previous version can no longer authenticate anyone.
 - **Rename `role` to `kind` everywhere you set the account kind**: REST `user/create`, `user/update` and `user/list` carry `kind` (a request still sending `role` is refused with `400`), the CLI takes `qod user create/update --kind admin|user` (`qod user create --role` now names an RBAC role to attach), the MCP `create_user` / `update_user` tools take `kind`, and a manifest user entry uses the key `kind` (the old key is refused). The SQL dialect is unchanged (`CREATE USER ... ADMIN`).
-- **Rename the boot setting** `QOD_ADMIN_ROLE` (`query-on-demand.admin.role`) to `QOD_ADMIN_KIND` (`query-on-demand.admin.kind`); the old variable is ignored.
+- **Rename the boot setting** `QOD_ADMIN_ROLE` (`quack-on-demand.admin.role`) to `QOD_ADMIN_KIND` (`quack-on-demand.admin.kind`); the old variable is ignored.
 - **Update custom authentication queries**: a `QOD_AUTH_DB_SYSTEM_QUERY` or `QOD_AUTH_DB_TENANT_QUERY` must select `password_hash, kind, enabled, must_change_password`, or boot fails.
 - **Rename user-made `qod_` roles and groups** left from before the prefix was reserved (including backfill-renamed `<name>_renamed` rows): while any exists, manifest export answers `400 reserved_name` and lists them.
 

@@ -110,7 +110,7 @@ Autoscale actions go through the same mutation gate as a human-driven scale, so 
 
 ## Configuration
 
-Global settings live under `query-on-demand.autoscale`. They apply to every pool; the per-pool decision is the band. Every setting below is inert until at least one pool declares a band.
+Global settings live under `quack-on-demand.autoscale`. They apply to every pool; the per-pool decision is the band. Every setting below is inert until at least one pool declares a band.
 
 | Key | Env var | Default | Meaning |
 |---|---|---|---|

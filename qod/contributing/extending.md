@@ -9,7 +9,7 @@ Two seams are designed to be extended: the runtime backend (where Quack nodes ru
 
 ## Adding a runtime backend
 
-A backend is anything that can start, stop, and track Quack nodes. The interface is `QuackBackend` in `ai.starlake.query.ondemand.runtime`:
+A backend is anything that can start, stop, and track Quack nodes. The interface is `QuackBackend` in `ai.starlake.quack.ondemand.runtime`:
 
 ```scala
 trait QuackBackend:
@@ -34,7 +34,7 @@ Add the matching `QOD_RUNTIME_TYPE` value and any backend-specific config keys t
 
 ## Adding an authentication provider
 
-Authentication is split by credential shape into two interfaces in `ai.starlake.query.edge.auth`:
+Authentication is split by credential shape into two interfaces in `ai.starlake.quack.edge.auth`:
 
 ```scala
 sealed trait AuthScope
@@ -60,14 +60,14 @@ The `AuthScope` argument is the caller-declared realm. It's `System` for managem
 
 1. Implement the appropriate trait.
 2. If your provider extracts roles or groups from a token, route them through `RoleExtractor` so they map into the RBAC graph the same way the built-in providers do.
-3. Add the provider to the relevant chain builder in `AuthenticationService`, gated by a config flag, and add that flag plus its settings to `application.conf` under `query-flightsql.auth` (with `QOD_*` overrides).
+3. Add the provider to the relevant chain builder in `AuthenticationService`, gated by a config flag, and add that flag plus its settings to `application.conf` under `quack-flightsql.auth` (with `QOD_*` overrides).
 4. For per-tenant overrides (a tenant has its own client credentials), extend `TenantOidcRegistry` with a typed lookup that reads from `qodstate_tenant.authConfig` and call `bearerChainFor` to splice it in. A client secret is either the tenant's write-only stored `clientSecret` (column `qodstate_tenant.auth_client_secret`, never returned) or a `clientSecretRef` resolved via `SecretRefResolver` (e.g. `env:NAME`, which only a superuser may set); never a literal inside `authConfig`.
 
 Because providers are tried in order and the first acceptance wins, ordering in the chain builder is the precedence. A provider that throws should instead return a `Left` so the chain can fall through to the next one.
 
 ## Manager modules: platform permissions and console pages
 
-A manager module is a jar on the manager's classpath declaring `META-INF/services/ai.starlake.query.spi.ManagerModule`. The manager loads it at boot, applies its Liquibase changelog, calls `start(ctx)`, and then reads its surfaces: `endpoints`, `publicPathPrefixes`, `staticMounts`, `mutationGates` and the three members below. A module that declares none of the three boots as before.
+A manager module is a jar on the manager's classpath declaring `META-INF/services/ai.starlake.quack.spi.ManagerModule`. The manager loads it at boot, applies its Liquibase changelog, calls `start(ctx)`, and then reads its surfaces: `endpoints`, `publicPathPrefixes`, `staticMounts`, `mutationGates` and the three members below. A module that declares none of the three boots as before.
 
 ```scala
 final case class PlatformPermission(name: String, description: String)
@@ -230,7 +230,7 @@ The obligation's refusals start with `QoD: ` and carry no policy SQL, literal, i
 
 ### Federated source types
 
-A module contributes a source type by returning an `ai.starlake.query.spi.FederatedSourceProvider` from `ManagerModule.federatedSourceProviders`. The manager reads the providers right after constructing the module, before `start()`, because restoring the pools renders sources before modules start.
+A module contributes a source type by returning an `ai.starlake.quack.spi.FederatedSourceProvider` from `ManagerModule.federatedSourceProviders`. The manager reads the providers right after constructing the module, before `start()`, because restoring the pools renders sources before modules start.
 
 ```scala
 trait FederatedSourceProvider:

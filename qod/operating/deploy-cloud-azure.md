@@ -2,14 +2,14 @@
 id: deploy-cloud-azure
 title: "Azure: single node and fleet with Terraform"
 sidebar_label: Azure
-description: "Deploy query-on-demand on Microsoft Azure with Terraform: one VM with Flexible Server and Blob Storage, or a fleet of VMs with active-active managers behind a Standard load balancer."
+description: "Deploy quack-on-demand on Microsoft Azure with Terraform: one VM with Flexible Server and Blob Storage, or a fleet of VMs with active-active managers behind a Standard load balancer."
 keywords: ["azure", "terraform", "duckdb azure", "azure blob storage", "postgresql flexible server", "azure load balancer", "fleet", "single node", "duckdb deployment"]
 ---
 
 Audience: platform engineer who deploys on Microsoft Azure and wants QoD running from one `terraform apply`.
 Scenario: either one Azure VM (the single node), or several VMs that each run a quack node, with two or more of them also running a manager behind an Azure Standard load balancer (the fleet).
 
-Both shapes run the pinned `starlakeai/query-on-demand` Docker image under systemd, on the host network of Ubuntu 24.04 VMs. There is no Kubernetes. One `terraform apply` creates the network, the catalog database, the object storage and the VMs, and cloud-init starts QoD on first boot.
+Both shapes run the pinned `starlakeai/quack-on-demand` Docker image under systemd, on the host network of Ubuntu 24.04 VMs. There is no Kubernetes. One `terraform apply` creates the network, the catalog database, the object storage and the VMs, and cloud-init starts QoD on first boot.
 
 The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/azure) repository, folder `terraform/azure/`:
 
@@ -35,7 +35,7 @@ nodes:
   C: {label: Clients, kind: client, detail: flightsql_allowed_cidrs}
   O: {label: Operator, kind: person, detail: operator_cidr}
   NSG: {label: NSG on the VM subnet, kind: gateway, in: RG, detail: 10.42.1.0/24}
-  VM: {label: VM PREFIX-manager, kind: server, accent: true, in: RG, detail: [Standard_D4s_v5, static public IP, "query-on-demand.service", container qod-manager, "REST and UI 20900: SSH tunnel only"]}
+  VM: {label: VM PREFIX-manager, kind: server, accent: true, in: RG, detail: [Standard_D4s_v5, static public IP, "quack-on-demand.service", container qod-manager, "REST and UI 20900: SSH tunnel only"]}
   PG: {label: Azure Database for PostgreSQL, kind: database, in: RG, detail: ["Flexible Server, private access", delegated subnet 10.42.2.0/24, private DNS]}
   SA: {label: Storage account, kind: bucket, in: RG, detail: [this deployment only, Blob container ducklake]}
 edges:
@@ -151,7 +151,7 @@ Source filtering happens in the NSG on both shapes. The fleet's Standard load ba
 
 Other protections the stacks apply:
 
-- **Secrets stay off Terraform outputs.** The admin password, the storage connection string, the PostgreSQL password and the fleet join token are in root-only files (mode 600): `/etc/query-on-demand.env` on the single node and on each manager, `/etc/qod/worker.env` on each fleet VM, `/etc/qod-postgres.env` in local PostgreSQL mode. They are also in the Terraform state: keep the state private.
+- **Secrets stay off Terraform outputs.** The admin password, the storage connection string, the PostgreSQL password and the fleet join token are in root-only files (mode 600): `/etc/quack-on-demand.env` on the single node and on each manager, `/etc/qod/worker.env` on each fleet VM, `/etc/qod-postgres.env` in local PostgreSQL mode. They are also in the Terraform state: keep the state private.
 - **Instance metadata lockdown.** Azure's instance metadata service at 169.254.169.254 answers any local process. It does not serve custom data, but it serves instance details and, if a managed identity is ever attached, access tokens. An nftables rule drops traffic to 169.254.169.254 from every non-root uid. QoD containers run as uid 1000 on the host network, so the rule covers them; the Azure agent and cloud-init run as root.
 - **Docker cannot bypass the filter.** The Docker daemon runs with `"bridge": "none"` and `"iptables": false`, so every container uses the host network and Docker writes no NAT rules.
 - **Default credentials refused.** A preflight step fails the unit when the admin password is missing, shorter than 12 characters or default-like. Terraform already refuses such an `admin_password` at plan time.
@@ -217,7 +217,7 @@ Quotas: the default single node needs 4 vCPUs of the DSv5 family in the region, 
 
    ```bash
    IP=$(terraform output -raw manager_public_ip)
-   ssh ubuntu@"$IP" 'sudo cloud-init status --wait && systemctl is-active query-on-demand'
+   ssh ubuntu@"$IP" 'sudo cloud-init status --wait && systemctl is-active quack-on-demand'
    ssh ubuntu@"$IP" 'curl -s http://127.0.0.1:20900/health; curl -s http://127.0.0.1:20900/ready'
    ```
 
@@ -266,13 +266,13 @@ The outputs are `setup`, `resource_group`, `manager_public_ip` (null in private 
 
    ```bash
    LB=$(terraform output -raw lb_address)
-   ssh ubuntu@"$LB" 'sudo cloud-init status --wait && systemctl is-active query-on-demand qod-worker qod-haproxy'
+   ssh ubuntu@"$LB" 'sudo cloud-init status --wait && systemctl is-active quack-on-demand qod-worker qod-haproxy'
    for ip in $(terraform output -json worker_ips | jq -r '.[1:][]'); do
      ssh -J ubuntu@"$LB" ubuntu@"$ip" 'sudo cloud-init status --wait && systemctl is-active qod-worker qod-haproxy'
    done
    ```
 
-   On VMs `1 .. manager_count-1`, also check `systemctl is-active query-on-demand`.
+   On VMs `1 .. manager_count-1`, also check `systemctl is-active quack-on-demand`.
 
 5. Check that every worker joined. On manager 0, log in inside the manager container (user `admin`, password `admin_password`) and list the servers:
 
@@ -320,7 +320,7 @@ Where the data lands: the env file sets `QOD_DUCKLAKE_DATA_PATH` to `az://duckla
 
 ```bash
 sudo journalctl CONTAINER_NAME=qod-manager -f     # QoD manager
-sudo journalctl -u query-on-demand                # the unit: preflight, database wait, image pull
+sudo journalctl -u quack-on-demand                # the unit: preflight, database wait, image pull
 sudo journalctl CONTAINER_NAME=qod-postgres       # local PostgreSQL (postgres_mode = "local")
 sudo journalctl CONTAINER_NAME=qod-worker         # fleet worker
 sudo journalctl CONTAINER_NAME=qod-haproxy        # fleet heartbeat proxy
@@ -329,8 +329,8 @@ sudo journalctl -u qod-worker -u qod-haproxy      # the fleet units
 
 **Upgrade in place** (no rebuild). Read [Upgrading](../upgrading/to-0-11.md) for the target version first.
 
-- Single node: set `QOD_VERSION=<new>` in `/etc/query-on-demand.env`, then `sudo systemctl restart query-on-demand`. The unit pulls the new tag once.
-- Fleet, one VM at a time, managers one by one: set `QOD_VERSION=<new>` in `/etc/query-on-demand.env` (managers) and in `/etc/qod/worker.env` (every VM). Then run `sudo systemctl restart query-on-demand qod-worker` on a manager VM, and `sudo systemctl restart qod-worker` on a worker-only VM.
+- Single node: set `QOD_VERSION=<new>` in `/etc/quack-on-demand.env`, then `sudo systemctl restart quack-on-demand`. The unit pulls the new tag once.
+- Fleet, one VM at a time, managers one by one: set `QOD_VERSION=<new>` in `/etc/quack-on-demand.env` (managers) and in `/etc/qod/worker.env` (every VM). Then run `sudo systemctl restart quack-on-demand qod-worker` on a manager VM, and `sudo systemctl restart qod-worker` on a worker-only VM.
 
 Set the same `qod_version` in `terraform.tfvars` afterwards. A later rebuild runs whatever tag Terraform renders into cloud-init.
 

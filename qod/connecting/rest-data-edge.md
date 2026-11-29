@@ -131,7 +131,7 @@ The pages in flight share a fifth of the manager's heap. Past it, a request wait
 
 Each statement is bounded by `min(QOD_DATA_EDGE_STMT_TIMEOUT_SEC, the token's stmtTimeoutMs)`; past it a warm pool answers `504 statement_timeout`. A hibernated pool wakes on the first request. If it is not ready within the resume hold (`PROXY_RESUME_HOLD_TIMEOUT_SEC`, 60 s), the answer is `503 pool_resuming` with `Retry-After: 5`, and so is a request to a cold pool that the edge's own wait cuts short. That is why the statement bound must exceed the resume hold.
 
-The settings live in the `query-data-edge` block of `application.conf`:
+The settings live in the `quack-data-edge` block of `application.conf`:
 
 | Env var | Default | Meaning |
 |---|---|---|
@@ -142,7 +142,7 @@ The settings live in the `query-data-edge` block of `application.conf`:
 | `QOD_DATA_EDGE_STMT_TIMEOUT_SEC` | `90` | Bounded wait per statement, in seconds. Must be greater than `PROXY_RESUME_HOLD_TIMEOUT_SEC`. |
 | `QOD_DATA_EDGE_MAX_CONCURRENT_REQUESTS` | `256` | Most edge requests answered at once. At least 1. |
 
-The manager refuses to boot on a value out of range, naming it, for example `query-data-edge: QOD_DATA_EDGE_STMT_TIMEOUT_SEC (60) must be greater than PROXY_RESUME_HOLD_TIMEOUT_SEC (60)`. A disabled edge is never checked. See the [Configuration reference](../reference/configuration.md#query-data-edge).
+The manager refuses to boot on a value out of range, naming it, for example `quack-data-edge: QOD_DATA_EDGE_STMT_TIMEOUT_SEC (60) must be greater than PROXY_RESUME_HOLD_TIMEOUT_SEC (60)`. A disabled edge is never checked. See the [Configuration reference](../reference/configuration.md#quack-data-edge).
 
 ## Errors
 

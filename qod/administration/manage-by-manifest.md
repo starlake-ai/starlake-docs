@@ -10,7 +10,7 @@ The whole control plane is one declarative YAML document: every tenant, database
 ## Manifest shape
 
 ```yaml
-apiVersion: query-on-demand/v1
+apiVersion: quack-on-demand/v1
 kind: ConfigManifest
 tenants:
   - name: acme

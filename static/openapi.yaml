@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Query on Demand REST API
+  title: Quack on Demand REST API
   version: 0.15.0
 paths:
   /api/scim/v2/{tenant}/Groups/{id}:
@@ -4467,7 +4467,7 @@ paths:
       tags:
       - rest-edge
       description: 'List the schemas of a database the caller can read: `[{"name"}]`.
-        Served by the REST data edge under /data/v1 on the manager port when query-data-edge
+        Served by the REST data edge under /data/v1 on the manager port when quack-data-edge
         is enabled (QOD_DATA_EDGE_ENABLED); expose it through a reverse proxy with
         one `/data/` prefix rule. Auth: `Authorization: Bearer <PAT>` only; the token''s
         tools axis must allow `rest`. Parameters: `pool` (default: a read-capable
@@ -4513,7 +4513,7 @@ paths:
       - rest-edge
       description: 'List the tables and views of a schema the caller can read: `[{"name",
         "type": "table"|"view"}]`; a schema with nothing visible is a 404. Served
-        by the REST data edge under /data/v1 on the manager port when query-data-edge
+        by the REST data edge under /data/v1 on the manager port when quack-data-edge
         is enabled (QOD_DATA_EDGE_ENABLED); expose it through a reverse proxy with
         one `/data/` prefix rule. Auth: `Authorization: Bearer <PAT>` only; the token''s
         tools axis must allow `rest`. Parameters: `pool` (default: a read-capable
@@ -4564,7 +4564,7 @@ paths:
       - rest-edge
       description: 'Describe one table or view as the caller sees it after policy:
         `{"name", "type", "columns": [{"name", "type"}]}`. Served by the REST data
-        edge under /data/v1 on the manager port when query-data-edge is enabled (QOD_DATA_EDGE_ENABLED);
+        edge under /data/v1 on the manager port when quack-data-edge is enabled (QOD_DATA_EDGE_ENABLED);
         expose it through a reverse proxy with one `/data/` prefix rule. Auth: `Authorization:
         Bearer <PAT>` only; the token''s tools axis must allow `rest`. Parameters:
         `pool` (default: a read-capable pool of the database), `format` (`json` or
@@ -4629,7 +4629,7 @@ paths:
         filter-shaped value is a 400 `reserved_column`. Headers: `Content-Range`,
         `X-QoD-Truncated` when a server or token row cap or the response byte cap
         cut the page. Served by the REST data edge under /data/v1 on the manager port
-        when query-data-edge is enabled (QOD_DATA_EDGE_ENABLED); expose it through
+        when quack-data-edge is enabled (QOD_DATA_EDGE_ENABLED); expose it through
         a reverse proxy with one `/data/` prefix rule. Auth: `Authorization: Bearer
         <PAT>` only; the token''s tools axis must allow `rest`. Parameters: `pool`
         (default: a read-capable pool of the database), `format` (`json` or `csv`;

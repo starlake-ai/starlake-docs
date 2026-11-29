@@ -121,7 +121,7 @@ With several managers, run one Starflow, give every manager the same four [manag
 
 ## Kubernetes
 
-The Helm chart does not deploy Starflow. Run it as a Deployment of your own, in the release's namespace, and turn the pairing on through the chart's values. The examples use a release named `qod`, whose Services are `qod-query-on-demand` (REST) and `qod-query-on-demand-flightsql` (FlightSQL).
+The Helm chart does not deploy Starflow. Run it as a Deployment of your own, in the release's namespace, and turn the pairing on through the chart's values. The examples use a release named `qod`, whose Services are `qod-quack-on-demand` (REST) and `qod-quack-on-demand-flightsql` (FlightSQL).
 
 **1. Build the image and push it to your registry.** The published `starlakeai/starlake-*-api` images carry the API without the UI, so build `deploy/docker/starflow` from the [QoD repository](https://github.com/starlake-ai/qod):
 
@@ -157,7 +157,7 @@ env:
 Then upgrade the release, passing the secret on the command line to keep it out of the values file:
 
 ```bash
-helm upgrade qod oci://ghcr.io/starlake-ai/charts/query-on-demand -f values.yaml \
+helm upgrade qod oci://ghcr.io/starlake-ai/charts/quack-on-demand -f values.yaml \
   --set-string env.JWT_SECRET_KEY="$SECRET"
 ```
 
@@ -199,8 +199,8 @@ spec:
             - containerPort: 9900
           env:
             - { name: QOD_ENABLED, value: "true" }
-            - { name: QOD_URL, value: "http://qod-query-on-demand:20900" }
-            - { name: QOD_FLIGHT_URL, value: "https://qod-query-on-demand-flightsql:31338" }
+            - { name: QOD_URL, value: "http://qod-quack-on-demand:20900" }
+            - { name: QOD_FLIGHT_URL, value: "https://qod-quack-on-demand-flightsql:31338" }
             - { name: QOD_TLS_INSECURE, value: "true" }
             - { name: QOD_UI_URL, value: "https://qod.example.com/ui" }
             - name: JWT_SECRET_KEY
