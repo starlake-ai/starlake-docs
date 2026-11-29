@@ -11,13 +11,13 @@ The manager is one uber-jar. Run with no arguments it boots the manager; it also
 
 ```bash
 # Boot the manager (REST + UI + FlightSQL edge). The default with no args.
-java -jar quack-on-demand-assembly-<version>.jar
+java -jar query-on-demand-assembly-<version>.jar
 
 # Export the whole control-plane configuration as YAML to stdout.
-java -jar quack-on-demand-assembly-<version>.jar manifest export > manifest.yaml
+java -jar query-on-demand-assembly-<version>.jar manifest export > manifest.yaml
 
 # Import a configuration manifest from stdin.
-java -jar quack-on-demand-assembly-<version>.jar manifest import < manifest.yaml
+java -jar query-on-demand-assembly-<version>.jar manifest import < manifest.yaml
 ```
 
 The `manifest export` / `manifest import` subcommands operate on the Postgres control-plane store directly (they do not need a running manager) and mirror the `/api/manifest/*` REST endpoints; see [Manifest backup and restore](/qod/operating/manifest). All behavior is configured through `QOD_*` / `PROXY_*` environment variables; see the [Configuration reference](/qod/reference/configuration).
@@ -45,7 +45,7 @@ Boots the manager from the release uber-jar (downloaded from GitHub Releases and
 ```bash
 qod start
 QOD_VERSION=latest qod start
-qod start --jar distrib/quack-on-demand-assembly-<version>.jar   # a jar you built
+qod start --jar distrib/query-on-demand-assembly-<version>.jar   # a jar you built
 NUKE=1 LOAD_TPCH=1 qod start                       # fresh boot + TPC-H only
 NUKE=1 LOAD_TPCH=1 LOAD_TPCDS=10 qod start         # both, independent SFs
 NUKE=1 DEMO=minimal LOAD_TPCH=1 qod start          # single-DuckDB profile: acme, 1 dual node

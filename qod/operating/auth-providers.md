@@ -65,7 +65,7 @@ QOD_SMTP_HOST=smtp.example.com
 QOD_SMTP_PORT=587                 # default
 QOD_SMTP_USER=apikey
 QOD_SMTP_PASSWORD=secret
-QOD_SMTP_FROM="no-reply@quack-on-demand.local"   # default
+QOD_SMTP_FROM="no-reply@query-on-demand.local"   # default
 QOD_SMTP_STARTTLS=true            # default
 
 # Externally visible origin used to build the mailed link
@@ -110,7 +110,7 @@ JWT_PUBLIC_KEY_PATH=/etc/quack/jwt-public.pem
 
 # Optional validation
 JWT_ISSUER=https://your-issuer.example.com
-JWT_AUDIENCE=quack-on-demand   # leave empty to skip audience check
+JWT_AUDIENCE=query-on-demand   # leave empty to skip audience check
 ```
 
 If both `JWT_SECRET_KEY` and `JWT_PUBLIC_KEY_PATH` are set, either a valid HMAC or a valid RSA/EC signature is accepted. Token username is resolved from `preferred_username`, then `email`, then `sub`; a token with none of them is refused, and a name that came from `email` counts only when the token's `email_verified` is true (see [Identity source](./authentication.md#identity-source)).

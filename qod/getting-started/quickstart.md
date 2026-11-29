@@ -23,12 +23,12 @@ uvx qod@latest serve --demo
 ```bash
 # Docker (trivial on Linux; on Mac/Windows requires Docker Desktop or a
 # drop-in replacement like Podman, Colima, or OrbStack)
-docker run --rm -p 20900:20900 -p 31338:31338 starlakeai/quack-on-demand demo
+docker run --rm -p 20900:20900 -p 31338:31338 starlakeai/query-on-demand demo
 
 # from a source checkout or a downloaded assembly jar
 # (needs a JDK and the duckdb CLI on PATH):
 java -Darrow.allocation.manager.type=Unsafe \
-  -jar distrib/quack-on-demand-assembly-*.jar demo
+  -jar distrib/query-on-demand-assembly-*.jar demo
 ```
 
 It starts an embedded throwaway Postgres, seeds the minimal demo (tenant `acme`, tenant-db `acme_tpch`, schema `tpch1`) with a small TPC-H dataset, boots the manager REST API on `:20900`, the FlightSQL edge on `:31338` (TLS on with an auto-generated self-signed cert; clients skip verification) and the native Quack front door on `:9494` (what a DuckDB client `ATTACH`es to), and prints a connect snippet. All state lives under `/tmp/qod-demo` and is removed on exit (Ctrl-C).
@@ -159,7 +159,7 @@ Only Docker is required - the stack ships its own Postgres. From the root of a c
 ./scripts/docker/run-docker-compose.sh
 ```
 
-This pulls the published `starlakeai/quack-on-demand` image plus a bundled `postgres:16-alpine`, brings the whole stack up, and waits for the manager to become ready - no local JDK or Postgres needed. Stop it with:
+This pulls the published `starlakeai/query-on-demand` image plus a bundled `postgres:16-alpine`, brings the whole stack up, and waits for the manager to become ready - no local JDK or Postgres needed. Stop it with:
 
 ```bash
 ./scripts/docker/stop-docker-compose.sh

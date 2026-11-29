@@ -9,7 +9,7 @@ QoD ships as a Docker image and as a single uber-jar driven by the `qod` CLI (`p
 
 ## Docker
 
-The published image is `starlakeai/quack-on-demand`. Use `scripts/docker/run-docker.sh` to pull and run it against an external Postgres:
+The published image is `starlakeai/query-on-demand`. Use `scripts/docker/run-docker.sh` to pull and run it against an external Postgres:
 
 ```bash
 PG_HOST=db.internal PG_PASSWORD=*** ./scripts/docker/run-docker.sh
@@ -69,7 +69,7 @@ Everything `qod start` fetches lands in the per-user cache directory, keyed by v
 | Java 25 JRE (only when no system Java 25+) | `~/Library/Caches/qod/jre-25` | `~/.cache/qod/jre-25` | - |
 | DuckDB CLI + `libduckdb` | `~/Library/Caches/qod/{bin,lib}` | `~/.cache/qod/{bin,lib}` | `DUCKDB_CACHE_DIR` |
 
-On Windows the root is `%LOCALAPPDATA%\qod\Cache`. Jars are named `quack-on-demand-assembly-<version>.jar`, so several releases coexist; deleting the directory only costs a re-download. Durable state (DuckLake data, TLS certs) is deliberately kept elsewhere, under `~/Library/Application Support/qod` (macOS) or `~/.local/share/qod` (Linux) - wiping the cache is safe, wiping that is not.
+On Windows the root is `%LOCALAPPDATA%\qod\Cache`. Jars are named `query-on-demand-assembly-<version>.jar`, so several releases coexist; deleting the directory only costs a re-download. Durable state (DuckLake data, TLS certs) is deliberately kept elsewhere, under `~/Library/Application Support/qod` (macOS) or `~/.local/share/qod` (Linux) - wiping the cache is safe, wiping that is not.
 
 Running through `uvx qod@latest ...` adds one more layer: uv caches the `qod` Python package itself under `~/.cache/uv` (`uv cache dir`). That holds only the small CLI, never the manager jar.
 
@@ -82,7 +82,7 @@ uv tool install qod            # or: pip install qod
 
 qod start                      # latest release
 QOD_VERSION=0.3.8 qod start    # pinned release
-qod start --jar path/to/quack-on-demand-assembly-X.Y.Z.jar   # a jar you built
+qod start --jar path/to/query-on-demand-assembly-X.Y.Z.jar   # a jar you built
 ```
 
 When your Postgres is not on `localhost:5432` with the default credentials,
@@ -170,23 +170,23 @@ cmake --build native\quackwire\build --config Release
 New-Item -ItemType Directory -Force libquackwire\binaries\windows-x86_64 | Out-Null
 Copy-Item native\quackwire\build\Release\quackwire.dll libquackwire\binaries\windows-x86_64\
 sbt assembly            # bundles native/windows-x86_64/quackwire.dll
-qod start --jar distrib\quack-on-demand-assembly-<version>.jar
+qod start --jar distrib\query-on-demand-assembly-<version>.jar
 ```
 
 ### Build from source
 
 ```bash
 sbt assembly
-qod start --jar distrib/quack-on-demand-assembly-*.jar
+qod start --jar distrib/query-on-demand-assembly-*.jar
 ```
 
 To run the jar manually instead:
 
 ```bash
-java -jar distrib/quack-on-demand-assembly-*.jar
+java -jar distrib/query-on-demand-assembly-*.jar
 ```
 
-The assembly output lands in `distrib/quack-on-demand-assembly-<version>.jar`. The jar carries the `Add-Opens` manifest attribute covering `java.base/java.nio` and `java.base/sun.nio.ch`, which Arrow Flight's unsafe allocator needs on Java 17+. No extra `--add-opens` flags are needed on the command line.
+The assembly output lands in `distrib/query-on-demand-assembly-<version>.jar`. The jar carries the `Add-Opens` manifest attribute covering `java.base/java.nio` and `java.base/sun.nio.ch`, which Arrow Flight's unsafe allocator needs on Java 17+. No extra `--add-opens` flags are needed on the command line.
 
 Note: `sbt compile` and `sbt assembly` also run `npm ci` and `npm run build` inside the `ui/` directory as a resource generator, so the React admin UI is bundled automatically. There is no separate UI build step.
 

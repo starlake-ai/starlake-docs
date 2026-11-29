@@ -15,12 +15,12 @@ If you have several servers but no Kubernetes cluster, the [fleet runtime](deplo
 
 ## Configure the backend
 
-Set `quack-on-demand.runtimeType=kubernetes` (or `QOD_RUNTIME_TYPE=kubernetes`) to activate the Kubernetes backend. All `k8s.*` keys are overridable via environment variables.
+Set `query-on-demand.runtimeType=kubernetes` (or `QOD_RUNTIME_TYPE=kubernetes`) to activate the Kubernetes backend. All `k8s.*` keys are overridable via environment variables.
 
 | Key | Env var | Default | Description |
 |-----|---------|---------|-------------|
 | `k8s.namespace` | `QOD_K8S_NAMESPACE` | `default` | Kubernetes namespace where node pods and services are created. |
-| `k8s.image` | `QOD_K8S_IMAGE` | `starlakeai/quack-on-demand-node:latest-snapshot` | Container image used for Quack node pods. |
+| `k8s.image` | `QOD_K8S_IMAGE` | `starlakeai/query-on-demand-node:latest-snapshot` | Container image used for Quack node pods. |
 | `k8s.serviceAccount` | `QOD_K8S_SERVICE_ACCOUNT` | (unset) | Service account name injected into node pods. Omit to use the namespace default. |
 | `k8s.serviceType` | `QOD_K8S_SERVICE_TYPE` | `ClusterIP` | Kubernetes Service type for per-node Services. |
 | `k8s.quackPort` | `QOD_K8S_QUACK_PORT` | `8080` | Port the Quack HTTP server listens on inside each node pod. |
@@ -37,7 +37,7 @@ Every pod receives the following labels:
 
 | Label | Purpose |
 |-------|---------|
-| `managed-by` | Matches the `podLabel` value (default `quack-on-demand`); scopes discovery to manager-owned pods. |
+| `managed-by` | Matches the `podLabel` value (default `query-on-demand`); scopes discovery to manager-owned pods. |
 | `quack-tenant` | Tenant identifier for the pool this node belongs to. |
 | `quack-tenant-db` | Tenant-database identifier. |
 | `quack-pool` | Pool name. |
@@ -105,7 +105,7 @@ Variables that are already set explicitly in `defaultMetastore` (via pool or glo
 
 ## Helm chart
 
-A Helm chart is provided at `deploy/charts/quack-on-demand/`. It deploys the manager pod, three Services (REST/UI on port 20900, FlightSQL on port 31338, and the native Quack front door on port 9494 when `quack.enabled` is true), and the RBAC Role + RoleBinding that lets the manager call the Kubernetes API to create, watch, and delete node pods and services within its own namespace.
+A Helm chart is provided at `deploy/charts/query-on-demand/`. It deploys the manager pod, three Services (REST/UI on port 20900, FlightSQL on port 31338, and the native Quack front door on port 9494 when `quack.enabled` is true), and the RBAC Role + RoleBinding that lets the manager call the Kubernetes API to create, watch, and delete node pods and services within its own namespace.
 
 Top-level keys in `values.yaml`:
 
@@ -131,7 +131,7 @@ Top-level keys in `values.yaml`:
 | `pdb` | PodDisruptionBudget (only useful when `replicaCount > 1`). |
 | `networkPolicy` | Opt-in NetworkPolicies for the manager and node pods; node pods always reach the manager's verdict listener on 20901 for their verdict calls. |
 | `postgres` | External Postgres connection details and secret references. `postgres.user` is required and has no default: use a non-superuser role with `CREATEDB`. |
-| `quackNode` | Image for the Quack node pods the manager spawns; empty resolves to `starlakeai/quack-on-demand-node:<appVersion>`, the node image released with the manager. |
+| `quackNode` | Image for the Quack node pods the manager spawns; empty resolves to `starlakeai/query-on-demand-node:<appVersion>`, the node image released with the manager. |
 | `storage` | `dataPath` for the DuckLake catalog parquet files. |
 | `s3` | S3-compatible object-store credentials forwarded to node pods, with inline or existing-Secret options. |
 | `admin` | Admin credentials seeded on first boot only. `admin.password` or `admin.existingSecret` is required, since nobody could log in without an admin. There is no static API key: the chart fails on an `apiKey` value, and automation uses personal access tokens (`qod auth pat create`). |

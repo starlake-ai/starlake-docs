@@ -35,7 +35,7 @@ Every scalar below has a `QOD_*` env-var override (the canonical way to set it; 
 
 ## Keycloak
 
-| Env var | conf key (`quack-flightsql.auth.keycloak.*`) | Meaning |
+| Env var | conf key (`query-flightsql.auth.keycloak.*`) | Meaning |
 |---|---|---|
 | `QOD_AUTH_KEYCLOAK_ENABLED` | `enabled` | enable the provider |
 | `QOD_AUTH_KEYCLOAK_BASE_URL` | `baseUrl` | Keycloak base URL incl. any http relative path, e.g. `https://kc.example.com` or `https://host/auth`. Used for **JWKS** and (unless overridden) the issuer. |
@@ -115,7 +115,7 @@ See [Split-horizon issuer](#split-horizon-issuer-qod_auth_keycloak_issuer). The 
 
 ## Worked example: Power BI via Keycloak
 
-This is the configuration the bundled kind rig (`deploy/charts/quack-on-demand/local-stack-k8s`) uses end to end. It is a local test rig, which is why its public URLs are plain `http://`; in production they are `https://`.
+This is the configuration the bundled kind rig (`deploy/charts/query-on-demand/local-stack-k8s`) uses end to end. It is a local test rig, which is why its public URLs are plain `http://`; in production they are `https://`.
 
 1. **Data-plane provider** (manager): Keycloak enabled, JWKS in-cluster, issuer overridden to the browser host:
    ```bash

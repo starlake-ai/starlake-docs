@@ -24,9 +24,9 @@ The prompt picks the target platform; each installs into that platform's per-use
 
 | Answer | Target |
 |---|---|
-| `claude` (default) | `~/.claude/skills/quack-on-demand/` (Claude Code) |
-| `copilot` | `~/.copilot/skills/quack-on-demand/` (GitHub Copilot) |
-| `gemini` | `~/.gemini/skills/quack-on-demand/` (Gemini CLI) |
+| `claude` (default) | `~/.claude/skills/query-on-demand/` (Claude Code) |
+| `copilot` | `~/.copilot/skills/query-on-demand/` (GitHub Copilot) |
+| `gemini` | `~/.gemini/skills/query-on-demand/` (Gemini CLI) |
 | `all` | All three |
 
 Flags for scripted installs and other targets:
@@ -43,7 +43,7 @@ For Claude Code specifically, the same skill is also published as a plugin, whic
 
 ```
 /plugin marketplace add starlake-ai/qod
-/plugin install quack-on-demand@quack-on-demand
+/plugin install query-on-demand@query-on-demand
 ```
 
-Update later with `/plugin marketplace update quack-on-demand`. Pick one channel per machine: the plugin and a `qod skill install` copy would both offer the same skill.
+Update later with `/plugin marketplace update query-on-demand`. Pick one channel per machine: the plugin and a `qod skill install` copy would both offer the same skill.

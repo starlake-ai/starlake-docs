@@ -42,7 +42,7 @@ qod tenant create acme --auth-provider keycloak \
 `authConfig` is empty for `db`. For OIDC providers two things read it, each with the keys it needs:
 
 - The admin-console sign-in reads `issuerUrl` (the OIDC discovery base), `clientId` and an optional `scopes`, plus a client secret that is kept outside `authConfig`: set it with `qod tenant set-auth ... --client-secret-prompt` (that command replaces the whole `authConfig`, so repeat the keys above; a superuser may use `clientSecretRef` instead). The tenant's console sign-in is on once `issuerUrl`, `clientId` and a secret are all set.
-- FlightSQL bearer validation reads `clientId` plus the provider's own fields: `baseUrl` and `realm` (Keycloak), `tenantId` (Azure AD), `region` and `userPoolId` (Cognito). Google needs only `clientId`. A tenant that sets all of its provider's fields gets its own OAuth client, whose `clientId` is the audience of its tokens, instead of sharing the manager-wide one from `quack-flightsql.auth.<provider>.*`; a missing field falls back to the global client.
+- FlightSQL bearer validation reads `clientId` plus the provider's own fields: `baseUrl` and `realm` (Keycloak), `tenantId` (Azure AD), `region` and `userPoolId` (Cognito). Google needs only `clientId`. A tenant that sets all of its provider's fields gets its own OAuth client, whose `clientId` is the audience of its tokens, instead of sharing the manager-wide one from `query-flightsql.auth.<provider>.*`; a missing field falls back to the global client.
 
 See [Per-tenant OIDC](./auth-providers.md#per-tenant-oidc) for the console sign-in and [Authentication providers](./auth-providers.md#per-tenant-google-oauth-clients) for the bearer override.
 
@@ -135,7 +135,7 @@ Editing `objectStore` (create or update) restarts the database's nodes so the ne
 
 ### Managed object storage
 
-The alternative to bringing your own bucket: with `quack-on-demand.managedObjectStore` enabled, `qod database create --managed-storage` (or `managedStorage: true`, or the storage mode "Managed (QoD-provisioned)" in the admin UI) lets the manager carve this database's `dataPath` out of one operator root bucket and fill its `objectStore` for you. `managedStorage` is exclusive with `dataPath` and `objectStore`, requires `kind=ducklake`, and is refused while the config block is off. Deleting such a database tombstones its prefix and a background worker purges the objects after a retention window. See [Managed object storage](/qod/operating/managed-storage).
+The alternative to bringing your own bucket: with `query-on-demand.managedObjectStore` enabled, `qod database create --managed-storage` (or `managedStorage: true`, or the storage mode "Managed (QoD-provisioned)" in the admin UI) lets the manager carve this database's `dataPath` out of one operator root bucket and fill its `objectStore` for you. `managedStorage` is exclusive with `dataPath` and `objectStore`, requires `kind=ducklake`, and is refused while the config block is off. Deleting such a database tombstones its prefix and a background worker purges the objects after a retention window. See [Managed object storage](/qod/operating/managed-storage).
 
 ### Encryption at rest
 

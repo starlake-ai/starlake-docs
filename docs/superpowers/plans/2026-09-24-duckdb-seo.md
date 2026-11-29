@@ -4,7 +4,7 @@
 
 **Goal:** Make docs.starlake.ai rank and be cited for "DuckDB + access control / ACL / ADBC / SSO / authentication / multi-tenant / Flight SQL" queries.
 
-**Architecture:** A new `qod/duckdb/` how-to hub with one page per search phrase, `description` and `keywords` frontmatter on every existing QoD page, site-level metadata and JSON-LD covering Quack on Demand, a corrected `llms.txt`, and internal links from the introduction, the landing page and the two DuckDB blog posts.
+**Architecture:** A new `qod/duckdb/` how-to hub with one page per search phrase, `description` and `keywords` frontmatter on every existing QoD page, site-level metadata and JSON-LD covering Query on Demand, a corrected `llms.txt`, and internal links from the introduction, the landing page and the two DuckDB blog posts.
 
 **Tech Stack:** Docusaurus 3.9.2 (two docs plugins: `docs` at `/starflow`, `qod` at `/qod`), Yarn, Node 20+. Spec: `docs/superpowers/specs/2026-09-24-duckdb-seo-design.md`.
 
@@ -17,7 +17,7 @@
 - `yarn build` must pass with `onBrokenLinks: "throw"` (already set).
 - Commit after each task with the trailer `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
 - Hub sidebar category is named exactly `DuckDB how-tos` and sits right after `Getting Started`.
-- Deployment sentence on every hub page: "Quack on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets."
+- Deployment sentence on every hub page: "Query on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets."
 
 ---
 
@@ -52,8 +52,8 @@ with:
 ```js
     image: "img/social-card.png",
     metadata: [
-      {name: 'keywords', content: 'starlake, etl, data pipeline, data transformation, quack on demand, duckdb, ducklake, duckdb access control, duckdb acl, duckdb adbc, duckdb sso, duckdb authentication, duckdb multi-tenant, flight sql server'},
-      {name: 'description', content: 'Documentation for Starlake, the declarative ETL platform, and Quack on Demand, the multi-tenant DuckDB gateway with access control, SSO, ADBC and Flight SQL.'},
+      {name: 'keywords', content: 'starlake, etl, data pipeline, data transformation, query on demand, duckdb, ducklake, duckdb access control, duckdb acl, duckdb adbc, duckdb sso, duckdb authentication, duckdb multi-tenant, flight sql server'},
+      {name: 'description', content: 'Documentation for Starlake, the declarative ETL platform, and Query on Demand, the multi-tenant DuckDB gateway with access control, SSO, ADBC and Flight SQL.'},
     ],
 ```
 
@@ -93,7 +93,7 @@ with:
         },
         {
           "@type": "SoftwareApplication",
-          "name": "Quack on Demand",
+          "name": "Query on Demand",
           "applicationCategory": "Database Gateway",
           "operatingSystem": "Linux, macOS, Windows, Docker, Kubernetes",
           "url": "https://docs.starlake.ai/qod",
@@ -136,7 +136,7 @@ with:
 ```tsx
     <Layout
       title="Multi-tenant SQL gateway for DuckDB and DuckLake: Arrow Flight SQL and native Quack"
-      description="Quack on Demand turns DuckDB into a governed service: authentication, SSO, per-statement access control, ADBC, JDBC and ODBC over Flight SQL, native DuckDB ATTACH, autoscaling on Docker or Kubernetes."
+      description="Query on Demand turns DuckDB into a governed service: authentication, SSO, per-statement access control, ADBC, JDBC and ODBC over Flight SQL, native DuckDB ATTACH, autoscaling on Docker or Kubernetes."
     >
 ```
 
@@ -149,16 +149,16 @@ Run:
 cd /Users/hayssams/git/public/starlake-docs && yarn build 2>&1 | tail -3
 grep -o '<meta property="og:image" content="[^"]*"' build/qod/index.html
 grep -o '<meta name="description" content="[^"]*"' build/qod/index.html
-grep -c '"name":"Quack on Demand"' build/qod/index.html
+grep -c '"name":"Query on Demand"' build/qod/index.html
 grep -c 'console.log' build/qod/index.html
 ```
-Expected: SUCCESS line; og:image is `https://docs.starlake.ai/img/social-card.png`; description starts with "Quack on Demand turns DuckDB"; the count for the JSON-LD name is `1`; the console.log count is `0`.
+Expected: SUCCESS line; og:image is `https://docs.starlake.ai/img/social-card.png`; description starts with "Query on Demand turns DuckDB"; the count for the JSON-LD name is `1`; the console.log count is `0`.
 
 - [ ] **Step 7: Commit**
 
 ```bash
 git add docusaurus.config.js src/components/StructuredData.js src/pages/qod/index.tsx
-git commit -m "seo: site metadata, OG image and JSON-LD for Quack on Demand
+git commit -m "seo: site metadata, OG image and JSON-LD for Query on Demand
 
 Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 ```
@@ -186,18 +186,18 @@ Write `qod/duckdb/index.md`:
 
 ```markdown
 ---
-title: "DuckDB as a service: what Quack on Demand adds"
+title: "DuckDB as a service: what Query on Demand adds"
 sidebar_label: Overview
 slug: /duckdb
-description: "DuckDB is an embedded engine with no users, no server and no grants. Quack on Demand adds authentication, SSO, access control, ADBC and Flight SQL in front of it."
+description: "DuckDB is an embedded engine with no users, no server and no grants. Query on Demand adds authentication, SSO, access control, ADBC and Flight SQL in front of it."
 keywords: [duckdb as a service, duckdb server, duckdb gateway, duckdb access control, duckdb adbc, duckdb sso, multi-tenant duckdb, ducklake]
 ---
 
-DuckDB is an embedded analytical engine: it runs inside your process, trusts whoever opened it, and has no network listener, no users and no grants. Quack on Demand keeps DuckDB as the engine and adds the service layer around it, so many people and tools can query shared DuckDB and DuckLake data with identity, authorization and scale.
+DuckDB is an embedded analytical engine: it runs inside your process, trusts whoever opened it, and has no network listener, no users and no grants. Query on Demand keeps DuckDB as the engine and adds the service layer around it, so many people and tools can query shared DuckDB and DuckLake data with identity, authorization and scale.
 
 ## What a single DuckDB does not give you
 
-| You need | A single DuckDB | Behind Quack on Demand |
+| You need | A single DuckDB | Behind Query on Demand |
 | --- | --- | --- |
 | A server other machines can reach | No listener | Arrow Flight SQL on `:31338` and native Quack on `:9494` |
 | Users and passwords | None | Built-in accounts, JWT, OAuth and OIDC providers |
@@ -218,7 +218,7 @@ Each page below answers one question in the words people search for, shows the m
 - [A Flight SQL server for DuckDB](/qod/duckdb/flight-sql-server): JDBC, ODBC and ADBC.
 - [Multi-tenant DuckDB](/qod/duckdb/multi-tenant): tenants on a shared DuckLake.
 
-Quack on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets. Start with the [Quickstart](/qod/getting-started/quickstart), or read the [Architecture](/qod/concepts/architecture) for how the pieces fit.
+Query on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets. Start with the [Quickstart](/qod/getting-started/quickstart), or read the [Architecture](/qod/concepts/architecture) for how the pieces fit.
 ```
 
 - [ ] **Step 2: Create the access-control page**
@@ -229,17 +229,17 @@ Write `qod/duckdb/access-control.md`:
 ---
 title: "DuckDB access control: roles, grants, row and column security"
 sidebar_label: Access control
-description: "Add users, roles, grants, row-level security and column masking to DuckDB. Quack on Demand checks every statement against an ACL before it reaches a DuckDB node."
+description: "Add users, roles, grants, row-level security and column masking to DuckDB. Query on Demand checks every statement against an ACL before it reaches a DuckDB node."
 keywords: [duckdb access control, duckdb acl, duckdb rbac, duckdb row-level security, duckdb column masking, duckdb permissions, duckdb grant, ducklake access control]
 ---
 
-DuckDB has no users and no `GRANT`: whoever can open the file reads every table. Quack on Demand puts a gateway in front of DuckDB that authenticates each connection and checks every statement against roles, table grants, row policies and column masks before it reaches a node.
+DuckDB has no users and no `GRANT`: whoever can open the file reads every table. Query on Demand puts a gateway in front of DuckDB that authenticates each connection and checks every statement against roles, table grants, row policies and column masks before it reaches a node.
 
 ## The problem
 
 An embedded engine trusts its process. That is fine for one analyst on a laptop and breaks the moment two teams share a DuckDB or DuckLake dataset: there is no way to say that finance may read `orders` but not `salaries`, that a regional manager sees only their region, or that an email column must be hashed for everyone except support. Copying files per audience or hiding tables behind views does not hold up, because the engine still trusts whoever holds the file.
 
-## How Quack on Demand does it
+## How Query on Demand does it
 
 Set `QOD_ACL_ENABLED=true` and every statement, whether it arrives over Arrow Flight SQL, DuckDB's native Quack protocol or the MCP server, is matched against the caller's effective permission set. Roles bundle table verbs (`RO`, `RW`, `DDL`, `ALL`) on `catalog.schema.table` triples with wildcards. Groups collect roles and pool grants. A user reaches permissions directly or through their groups, and admission to a pool is what admits them to that pool's database. Row policies rewrite a matching `SELECT` with a filter, and column policies mask or deny a column, all before the SQL reaches DuckDB.
 
@@ -258,7 +258,7 @@ CREATE OR REPLACE COLUMN POLICY ON acme_tpch.tpch1.customer COLUMN c_email
   FOR ROLE analyst MASK USING (SHA256(CAST(c_email AS VARCHAR)));
 ```
 
-Every grant, denial and policy change lands in the audit log. Quack on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
+Every grant, denial and policy change lands in the audit log. Query on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
 
 ## Go deeper
 
@@ -277,17 +277,17 @@ Write `qod/duckdb/authentication.md`:
 ---
 title: "DuckDB authentication: passwords, tokens and OAuth for SQL clients"
 sidebar_label: Authentication
-description: "Give DuckDB a login. Quack on Demand authenticates every JDBC, ADBC, ODBC or native DuckDB connection with passwords, JWT bearer tokens or OAuth before any query runs."
+description: "Give DuckDB a login. Query on Demand authenticates every JDBC, ADBC, ODBC or native DuckDB connection with passwords, JWT bearer tokens or OAuth before any query runs."
 keywords: [duckdb authentication, duckdb auth, duckdb login, duckdb password, duckdb bearer token, duckdb oauth, duckdb jwt, flight sql authentication]
 ---
 
-DuckDB has no login: opening the file is the credential. Quack on Demand authenticates every connection at the edge, with a built-in password store, external JWT bearer tokens, or OAuth and OIDC providers, before a single statement is routed to a DuckDB node.
+DuckDB has no login: opening the file is the credential. Query on Demand authenticates every connection at the edge, with a built-in password store, external JWT bearer tokens, or OAuth and OIDC providers, before a single statement is routed to a DuckDB node.
 
 ## The problem
 
 As soon as DuckDB data is reachable over a network, you need to know who is asking. A shared file or an unauthenticated proxy gives everyone the same identity, which makes access control, auditing and per-user row filters impossible. BI tools expect a username and password or a bearer token in the connection dialog, and notebooks expect the same in a connection string.
 
-## How Quack on Demand does it
+## How Query on Demand does it
 
 Every connection carries a tenant and a pool, and the edge validates the credential against that tenant's configured provider. Providers can be enabled together, and the first to accept wins:
 
@@ -301,7 +301,7 @@ Roles and groups can be read from token claims, and the resulting session is cac
 jdbc:arrow-flight-sql://gateway:31338?useEncryption=true&user=alice&password=demo-alice&tenant=acme&pool=bi
 ```
 
-Superusers authenticate against the manager's global providers with `superuser=true` and bypass the per-statement gate. Quack on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
+Superusers authenticate against the manager's global providers with `superuser=true` and bypass the per-statement gate. Query on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
 
 ## Go deeper
 
@@ -320,17 +320,17 @@ Write `qod/duckdb/sso.md`:
 ---
 title: "DuckDB single sign-on with Keycloak, Google, Azure AD and Okta"
 sidebar_label: Single sign-on
-description: "Single sign-on for DuckDB: Quack on Demand accepts OIDC tokens from Keycloak, Google, Azure AD, Cognito or Okta for SQL clients and the admin UI, and syncs users with SCIM."
+description: "Single sign-on for DuckDB: Query on Demand accepts OIDC tokens from Keycloak, Google, Azure AD, Cognito or Okta for SQL clients and the admin UI, and syncs users with SCIM."
 keywords: [duckdb sso, duckdb single sign-on, duckdb oidc, duckdb keycloak, duckdb azure ad, duckdb okta, duckdb google login, duckdb scim]
 ---
 
-Single sign-on for DuckDB means a user opens Power BI, DBeaver or a notebook and authenticates with the company identity provider, not with a password stored in a file. Quack on Demand does this with OIDC bearer tokens for SQL clients, OIDC discovery for the admin UI, and SCIM to keep users and groups in sync.
+Single sign-on for DuckDB means a user opens Power BI, DBeaver or a notebook and authenticates with the company identity provider, not with a password stored in a file. Query on Demand does this with OIDC bearer tokens for SQL clients, OIDC discovery for the admin UI, and SCIM to keep users and groups in sync.
 
 ## The problem
 
 Enterprise IT will not hand out shared passwords for a data endpoint. They want the identity provider they already run, Keycloak, Google Workspace, Microsoft Entra, Okta or Cognito, to decide who can log in, to revoke access centrally, and to provision and deprovision accounts automatically. A single DuckDB has no place to plug that in.
 
-## How Quack on Demand does it
+## How Query on Demand does it
 
 For the SQL wire, enable one or more OIDC providers. The gateway derives the JWKS endpoint, verifies each bearer token's signature, issuer and audience, and maps the user to a tenant. Each tenant selects its own provider, so one deployment can serve a Keycloak tenant and a Google tenant side by side. Clients that can only send a username and password, such as JDBC drivers, get a token through Keycloak's or Cognito's password grant; others use the browser token page.
 
@@ -342,7 +342,7 @@ QOD_AUTH_KEYCLOAK_CLIENT_ID=quack-client
 QOD_AUTH_KEYCLOAK_CLIENT_SECRET=client-secret
 ```
 
-For the admin UI, a separate provider-agnostic switch uses OIDC discovery: configure an issuer URL and a client id and secret, and the manager resolves the authorize, token and JWKS endpoints itself, so any compliant IdP works. Groups can be enriched from Google Workspace or read from token claims. SCIM 2.0 endpoints per tenant let Okta, Entra or Google provision and deprovision users and groups without anyone touching the gateway. Quack on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
+For the admin UI, a separate provider-agnostic switch uses OIDC discovery: configure an issuer URL and a client id and secret, and the manager resolves the authorize, token and JWKS endpoints itself, so any compliant IdP works. Groups can be enriched from Google Workspace or read from token claims. SCIM 2.0 endpoints per tenant let Okta, Entra or Google provision and deprovision users and groups without anyone touching the gateway. Query on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
 
 ## Go deeper
 
@@ -360,17 +360,17 @@ Write `qod/duckdb/adbc.md`:
 ---
 title: "Connect to DuckDB with ADBC from Python, Go and Power BI"
 sidebar_label: ADBC
-description: "Use ADBC to query a shared DuckDB over Arrow Flight SQL. Quack on Demand serves the standard Flight SQL ADBC driver, so Python, Go and Power BI connect with no custom client."
+description: "Use ADBC to query a shared DuckDB over Arrow Flight SQL. Query on Demand serves the standard Flight SQL ADBC driver, so Python, Go and Power BI connect with no custom client."
 keywords: [duckdb adbc, adbc flight sql, adbc_driver_flightsql, duckdb python client, duckdb go client, power bi adbc, arrow database connectivity duckdb]
 ---
 
-ADBC, Arrow Database Connectivity, is the Arrow-native way to talk to a database from Python, Go, C++ and Power BI. Quack on Demand exposes DuckDB behind an Arrow Flight SQL endpoint, so the standard Flight SQL ADBC driver connects to it with no DuckDB-specific client and results arrive as Arrow batches with no row conversion.
+ADBC, Arrow Database Connectivity, is the Arrow-native way to talk to a database from Python, Go, C++ and Power BI. Query on Demand exposes DuckDB behind an Arrow Flight SQL endpoint, so the standard Flight SQL ADBC driver connects to it with no DuckDB-specific client and results arrive as Arrow batches with no row conversion.
 
 ## The problem
 
 DuckDB's own Python and Go bindings talk to an engine inside your process, not to a shared one on another machine. When the data lives on a server, you want a driver that speaks a standard wire, streams columnar results, and works the same from a notebook, a Go service and Power BI.
 
-## How Quack on Demand does it
+## How Query on Demand does it
 
 The gateway's Flight SQL edge on `:31338` is what the ADBC Flight SQL driver expects. The connection needs a URI, a username and password or bearer token, and two call headers naming the tenant and the pool; the edge applies no defaults. Results are Arrow record batches all the way from the DuckDB node to your DataFrame.
 
@@ -394,7 +394,7 @@ cur.execute("SELECT count(*) FROM tpch1.customer")
 print(cur.fetchall())
 ```
 
-Power BI Desktop ships the Flight SQL ADBC driver in-box, and the Quack on Demand connector rides it for Import and DirectQuery with query folding. The Go driver takes the same URI and headers. Whatever the client, the per-statement access control, row filters and column masks apply. Quack on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
+Power BI Desktop ships the Flight SQL ADBC driver in-box, and the Query on Demand connector rides it for Import and DirectQuery with query folding. The Go driver takes the same URI and headers. Whatever the client, the per-statement access control, row filters and column masks apply. Query on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
 
 ## Go deeper
 
@@ -412,17 +412,17 @@ Write `qod/duckdb/flight-sql-server.md`:
 ---
 title: "A Flight SQL server for DuckDB: JDBC, ODBC and ADBC"
 sidebar_label: Flight SQL server
-description: "DuckDB has no server. Quack on Demand is an Arrow Flight SQL server for DuckDB and DuckLake, so JDBC, ODBC and ADBC clients such as DBeaver, Tableau and Power BI connect to it."
+description: "DuckDB has no server. Query on Demand is an Arrow Flight SQL server for DuckDB and DuckLake, so JDBC, ODBC and ADBC clients such as DBeaver, Tableau and Power BI connect to it."
 keywords: [duckdb flight sql, duckdb server, arrow flight sql server, duckdb jdbc, duckdb odbc, duckdb remote access, duckdb network, duckdb client server]
 ---
 
-DuckDB does not ship a server: it is a library, and its bindings open a database inside your process. Quack on Demand is an Arrow Flight SQL server for DuckDB and DuckLake, which means every tool that carries a Flight SQL driver, JDBC, ODBC or ADBC, connects to shared DuckDB data the way it connects to any warehouse.
+DuckDB does not ship a server: it is a library, and its bindings open a database inside your process. Query on Demand is an Arrow Flight SQL server for DuckDB and DuckLake, which means every tool that carries a Flight SQL driver, JDBC, ODBC or ADBC, connects to shared DuckDB data the way it connects to any warehouse.
 
 ## The problem
 
 BI tools, SQL editors and services on other machines need a network endpoint and a standard driver. Serving a DuckDB file over HTTP or a filesystem share gives you neither: each client still runs its own engine, sees a stale or locked file, and carries no identity. You want one endpoint, one identity model, and drivers your tools already have.
 
-## How Quack on Demand does it
+## How Query on Demand does it
 
 One command boots the manager, the Flight SQL edge on `:31338`, DuckDB's native Quack listener on `:9494` and the admin UI, then prints ready-to-paste connection strings for every driver family:
 
@@ -434,7 +434,7 @@ uvx qod@latest serve --demo
 #   DuckDB: ATTACH 'quack:localhost:9494' AS qod (TYPE quack, TOKEN 'tenant=<tenant>&pool=<pool>&user=<user>&password=<password>');
 ```
 
-The JDBC driver is the Apache Arrow Flight SQL JDBC driver from Maven Central, which DBeaver, Tableau and Spark load directly. ADBC uses the Flight SQL driver that Power BI ships in-box. ODBC uses any third-party Flight SQL ODBC driver. Behind the edge, statements are classified read or write and routed to the least-loaded DuckDB node in the pool, with transactions pinned to one node. TLS is on by default. Quack on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
+The JDBC driver is the Apache Arrow Flight SQL JDBC driver from Maven Central, which DBeaver, Tableau and Spark load directly. ADBC uses the Flight SQL driver that Power BI ships in-box. ODBC uses any third-party Flight SQL ODBC driver. Behind the edge, statements are classified read or write and routed to the least-loaded DuckDB node in the pool, with transactions pinned to one node. TLS is on by default. Query on Demand runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.
 
 ## Go deeper
 
@@ -453,17 +453,17 @@ Write `qod/duckdb/multi-tenant.md`:
 ---
 title: "Multi-tenant DuckDB on a shared DuckLake"
 sidebar_label: Multi-tenant
-description: "Run many teams or customers on one DuckDB deployment. Quack on Demand isolates tenants, databases and pools of DuckDB nodes over shared DuckLake catalogs and object storage."
+description: "Run many teams or customers on one DuckDB deployment. Query on Demand isolates tenants, databases and pools of DuckDB nodes over shared DuckLake catalogs and object storage."
 keywords: [multi-tenant duckdb, duckdb multi tenant, duckdb saas, tenant isolation duckdb, ducklake multi-tenant, shared duckdb, duckdb pools]
 ---
 
-Multi-tenant DuckDB means several teams or customers query one deployment while each sees only its own databases, users and compute. Quack on Demand models that as tenants that own databases (DuckLake catalogs) and pools of DuckDB nodes, and enforces the boundary at the edge on every connection and statement.
+Multi-tenant DuckDB means several teams or customers query one deployment while each sees only its own databases, users and compute. Query on Demand models that as tenants that own databases (DuckLake catalogs) and pools of DuckDB nodes, and enforces the boundary at the edge on every connection and statement.
 
 ## The problem
 
 One DuckDB process serves one file for one caller. Giving each team its own file and its own machine multiplies operations and still shares nothing safely, while putting everyone on one file shares everything. What you want is one governed endpoint where a tenant is a real isolation boundary, compute scales per tenant, and idle tenants cost nothing.
 
-## How Quack on Demand does it
+## How Query on Demand does it
 
 Three nested objects organize the deployment. A **tenant** is the isolation boundary and selects its users' authentication provider. A **tenant-db** is a database: a DuckLake catalog in its own Postgres database with its own data path on the filesystem or an S3-compatible store. A **pool** is a set of DuckDB nodes bound to one tenant-db, and it is what clients connect to. A client names its tenant and pool at connection time; the gateway resolves the database server-side and never trusts token claims for routing.
 
@@ -474,7 +474,7 @@ ATTACH 'quack:qod.example.com:9494' AS qod
 SELECT count(*) FROM qod.tpch1.orders;
 ```
 
-Pools scale from an autoscale band, suspend to zero nodes when idle and wake on the first query, so tenants pay for compute only while queries run. Usage is metered per tenant, pool and user, and the audit log and statement history are tenant-scoped. Federation lets a tenant attach Postgres, MySQL, S3 or Iceberg sources under the same access-control model. Quack on Demand runs as a single Docker container on one node, ideal for a single tenant, or on Kubernetes for multi-host fleets.
+Pools scale from an autoscale band, suspend to zero nodes when idle and wake on the first query, so tenants pay for compute only while queries run. Usage is metered per tenant, pool and user, and the audit log and statement history are tenant-scoped. Federation lets a tenant attach Postgres, MySQL, S3 or Iceberg sources under the same access-control model. Query on Demand runs as a single Docker container on one node, ideal for a single tenant, or on Kubernetes for multi-host fleets.
 
 ## Go deeper
 
@@ -552,7 +552,7 @@ const M = {
     kw: ["duckdb access control", "duckdb acl", "grant", "revoke", "row-level security", "column masking", "rbac"],
   },
   "qod/administration/audit-log.md": {
-    desc: "How Quack on Demand records a tenant-scoped audit trail of admin actions, auth events, denials and data-plane writes on DuckDB.",
+    desc: "How Query on Demand records a tenant-scoped audit trail of admin actions, auth events, denials and data-plane writes on DuckDB.",
     kw: ["audit log", "duckdb audit trail", "compliance", "telemetry"],
   },
   "qod/administration/day-2-operations.md": {
@@ -560,7 +560,7 @@ const M = {
     kw: ["duckdb operations", "scaling", "nodes board", "drain pool", "qod cli"],
   },
   "qod/administration/index.md": {
-    desc: "Superuser and tenant admin roles in Quack on Demand, and where each administrative task on your DuckDB gateway lives in the UI and CLI.",
+    desc: "Superuser and tenant admin roles in Query on Demand, and where each administrative task on your DuckDB gateway lives in the UI and CLI.",
     kw: ["duckdb administration", "superuser", "tenant admin", "control plane"],
   },
   "qod/administration/lifecycle-config.md": {
@@ -589,7 +589,7 @@ const M = {
     kw: ["qod cli", "duckdb administration", "provisioning", "row-level security"],
   },
   "qod/cli/index.md": {
-    desc: "The qod command-line client for Quack on Demand: boot a DuckDB gateway, administer tenants and access control, and run Flight SQL queries.",
+    desc: "The qod command-line client for Query on Demand: boot a DuckDB gateway, administer tenants and access control, and run Flight SQL queries.",
     kw: ["qod cli", "duckdb cli", "flight sql client", "command line"],
   },
   "qod/cli/reference.md": {
@@ -602,11 +602,11 @@ const M = {
   },
   "qod/concepts/architecture.md": {
     newTitle: "Architecture of a multi-tenant DuckDB gateway",
-    desc: "How Quack on Demand puts an authenticated, access-controlled, horizontally scaled SQL surface in front of DuckDB: planes, object model, request flow.",
+    desc: "How Query on Demand puts an authenticated, access-controlled, horizontally scaled SQL surface in front of DuckDB: planes, object model, request flow.",
     kw: ["duckdb architecture", "duckdb gateway", "control plane", "data plane", "flight sql", "ducklake"],
   },
   "qod/concepts/catalogs.md": {
-    desc: "The three database kinds behind a Quack on Demand database, how a DuckLake catalog separates metadata from Parquet data, and the data path.",
+    desc: "The three database kinds behind a Query on Demand database, how a DuckLake catalog separates metadata from Parquet data, and the data path.",
     kw: ["ducklake catalog", "duckdb catalog", "parquet", "metadata", "data path"],
   },
   "qod/concepts/routing.md": {
@@ -618,16 +618,16 @@ const M = {
     kw: ["duckdb transactions", "sessions", "prepared statements", "transaction pinning"],
   },
   "qod/concepts/state-storage.md": {
-    desc: "Where Quack on Demand keeps control-plane state (tenants, pools, RBAC graph) in Postgres, separate from tenant data in DuckLake catalogs.",
+    desc: "Where Query on Demand keeps control-plane state (tenants, pools, RBAC graph) in Postgres, separate from tenant data in DuckLake catalogs.",
     kw: ["state storage", "postgres", "control plane", "metastore"],
   },
   "qod/concepts/tenancy.md": {
     newTitle: "Multi-tenant DuckDB: the tenancy model",
-    desc: "How Quack on Demand isolates tenants on shared DuckDB infrastructure: tenants, databases and pools, and what enforces the boundary between them.",
+    desc: "How Query on Demand isolates tenants on shared DuckDB infrastructure: tenants, databases and pools, and what enforces the boundary between them.",
     kw: ["multi-tenant duckdb", "tenant isolation", "tenancy", "ducklake"],
   },
   "qod/connecting/agent-skill.md": {
-    desc: "Install the Quack on Demand agent skill so Claude Code, Copilot or Gemini CLI can operate your DuckDB gateway through the qod CLI.",
+    desc: "Install the Query on Demand agent skill so Claude Code, Copilot or Gemini CLI can operate your DuckDB gateway through the qod CLI.",
     kw: ["agent skill", "claude code", "ai agents", "duckdb automation"],
   },
   "qod/connecting/authenticating.md": {
@@ -670,15 +670,15 @@ const M = {
     kw: ["tableau duckdb", "flight sql jdbc", "tableau jdbc"],
   },
   "qod/contributing/architecture-map.md": {
-    desc: "Codebase orientation for contributors to Quack on Demand: process model, request flow, and where each concern lives in the source tree.",
+    desc: "Codebase orientation for contributors to Query on Demand: process model, request flow, and where each concern lives in the source tree.",
     kw: ["contributing", "architecture map", "codebase"],
   },
   "qod/contributing/dev-loop.md": {
-    desc: "Day-to-day developer workflow for Quack on Demand: build, test, run locally and regenerate the documentation from the source tree.",
+    desc: "Day-to-day developer workflow for Query on Demand: build, test, run locally and regenerate the documentation from the source tree.",
     kw: ["contributing", "build", "test", "development"],
   },
   "qod/contributing/extending.md": {
-    desc: "Extend Quack on Demand with a new runtime backend or a new authentication provider through the two seams designed for it.",
+    desc: "Extend Query on Demand with a new runtime backend or a new authentication provider through the two seams designed for it.",
     kw: ["extending", "runtime backend", "authentication provider", "plugin"],
   },
   "qod/getting-started/demo.md": {
@@ -686,7 +686,7 @@ const M = {
     kw: ["duckdb demo", "tpch", "tpcds", "multi-tenant demo", "rbac"],
   },
   "qod/getting-started/install.md": {
-    desc: "Install Quack on Demand as a Docker image or a single jar driven by the qod CLI, from uvx demo mode to a durable DuckDB gateway.",
+    desc: "Install Query on Demand as a Docker image or a single jar driven by the qod CLI, from uvx demo mode to a durable DuckDB gateway.",
     kw: ["install", "docker", "uvx", "pip install qod", "duckdb gateway"],
   },
   "qod/getting-started/quickstart.md": {
@@ -695,12 +695,12 @@ const M = {
     kw: ["duckdb quickstart", "duckdb server", "flight sql", "ducklake", "getting started"],
   },
   "qod/introduction.mdx": {
-    newTitle: "Quack on Demand: multi-tenant SQL gateway for DuckDB and DuckLake",
-    desc: "Quack on Demand puts an authenticated, access-controlled, autoscaled SQL endpoint in front of DuckDB and DuckLake, over Flight SQL or native ATTACH.",
+    newTitle: "Query on Demand: multi-tenant SQL gateway for DuckDB and DuckLake",
+    desc: "Query on Demand puts an authenticated, access-controlled, autoscaled SQL endpoint in front of DuckDB and DuckLake, over Flight SQL or native ATTACH.",
     kw: ["duckdb gateway", "duckdb server", "multi-tenant duckdb", "duckdb access control", "ducklake", "flight sql", "adbc"],
   },
   "qod/operating/admin-ui.md": {
-    desc: "Tour of the Quack on Demand admin console: tenants, databases, pools, users, access control, and live node and statement telemetry.",
+    desc: "Tour of the Query on Demand admin console: tenants, databases, pools, users, access control, and live node and statement telemetry.",
     kw: ["admin ui", "console", "duckdb administration"],
   },
   "qod/operating/auth-providers.md": {
@@ -726,7 +726,7 @@ const M = {
     kw: ["duckdb docker", "docker compose", "single node", "deployment"],
   },
   "qod/operating/deploy-kubernetes.md": {
-    desc: "Deploy Quack on Demand on Kubernetes: the manager as a pod that spawns DuckDB node pods on demand, per pool, with highly available managers.",
+    desc: "Deploy Query on Demand on Kubernetes: the manager as a pod that spawns DuckDB node pods on demand, per pool, with highly available managers.",
     kw: ["duckdb kubernetes", "k8s", "helm", "deployment", "pods"],
   },
   "qod/operating/deploy-local.md": {
@@ -806,11 +806,11 @@ const M = {
     kw: ["duckdb tls", "flight sql tls", "certificate", "encryption in transit"],
   },
   "qod/reference/cli.md": {
-    desc: "The manager uber-jar of Quack on Demand: boot the manager, run the self-contained demo, and the manifest subcommands for scripting.",
+    desc: "The manager uber-jar of Query on Demand: boot the manager, run the self-contained demo, and the manifest subcommands for scripting.",
     kw: ["manager jar", "demo", "manifest"],
   },
   "qod/reference/configuration.md": {
-    desc: "Every configuration key of Quack on Demand with its QOD_ environment-variable override, its default, and the sensitive values to rotate.",
+    desc: "Every configuration key of Query on Demand with its QOD_ environment-variable override, its default, and the sensitive values to rotate.",
     kw: ["configuration reference", "environment variables", "QOD_"],
   },
   "qod/reference/metrics.md": {
@@ -887,7 +887,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 ---
 
-### Task 4: llms.txt routes and Quack on Demand section
+### Task 4: llms.txt routes and Query on Demand section
 
 **Files:**
 - Modify: `static/llms.txt`
@@ -906,27 +906,27 @@ grep -E 'docs\.starlake\.ai/(guides|cli|setup|category|configuration|comparisons
 ```
 Expected: first count around `92` (every link), second count `0`.
 
-- [ ] **Step 2: Extend the intro and add the Quack on Demand section**
+- [ ] **Step 2: Extend the intro and add the Query on Demand section**
 
 Replace the intro paragraph's last sentence `Supports BigQuery, Snowflake, Databricks, Spark, PostgreSQL, and DuckDB.` with:
 
 ```
-Supports BigQuery, Snowflake, Databricks, Spark, PostgreSQL, and DuckDB. The same site documents Quack on Demand, a multi-tenant SQL gateway that turns DuckDB and DuckLake into a governed service with authentication, single sign-on, role-based access control with row and column security, and ADBC, JDBC and ODBC access over Arrow Flight SQL.
+Supports BigQuery, Snowflake, Databricks, Spark, PostgreSQL, and DuckDB. The same site documents Query on Demand, a multi-tenant SQL gateway that turns DuckDB and DuckLake into a governed service with authentication, single sign-on, role-based access control with row and column security, and ADBC, JDBC and ODBC access over Arrow Flight SQL.
 ```
 
 Then insert this block immediately before the line `## Overview`:
 
 ```
-## Quack on Demand (DuckDB gateway)
+## Query on Demand (DuckDB gateway)
 
-- [DuckDB as a service](https://docs.starlake.ai/qod/duckdb): What a single DuckDB lacks (server, users, grants, tenants) and what Quack on Demand adds
+- [DuckDB as a service](https://docs.starlake.ai/qod/duckdb): What a single DuckDB lacks (server, users, grants, tenants) and what Query on Demand adds
 - [DuckDB access control](https://docs.starlake.ai/qod/duckdb/access-control): Roles, table grants, row-level security and column masking enforced on every DuckDB statement
 - [DuckDB authentication](https://docs.starlake.ai/qod/duckdb/authentication): Passwords, JWT bearer tokens and OAuth for JDBC, ADBC, ODBC and native DuckDB clients
 - [DuckDB single sign-on](https://docs.starlake.ai/qod/duckdb/sso): OIDC SSO with Keycloak, Google, Azure AD, Cognito or Okta, plus SCIM provisioning
 - [DuckDB with ADBC](https://docs.starlake.ai/qod/duckdb/adbc): Connect from Python, Go and Power BI with the Flight SQL ADBC driver
 - [Flight SQL server for DuckDB](https://docs.starlake.ai/qod/duckdb/flight-sql-server): JDBC, ODBC and ADBC drivers against shared DuckDB data
 - [Multi-tenant DuckDB](https://docs.starlake.ai/qod/duckdb/multi-tenant): Tenants, databases and pools of DuckDB nodes over a shared DuckLake
-- [Introduction](https://docs.starlake.ai/qod/introduction): What Quack on Demand is, when to use it, and when plain DuckDB is enough
+- [Introduction](https://docs.starlake.ai/qod/introduction): What Query on Demand is, when to use it, and when plain DuckDB is enough
 - [Quickstart](https://docs.starlake.ai/qod/getting-started/quickstart): Boot the gateway with uvx, connect a client, run a query on TPC-H data
 - [Installation](https://docs.starlake.ai/qod/getting-started/install): Docker image or single jar driven by the qod CLI
 - [Architecture](https://docs.starlake.ai/qod/concepts/architecture): Control plane, data plane, object model and request lifecycle
@@ -965,7 +965,7 @@ Run:
 ```bash
 cd /Users/hayssams/git/public/starlake-docs
 grep -c 'docs.starlake.ai/qod/' static/llms.txt
-grep -n 'Quack on Demand' static/llms.txt | head -3
+grep -n 'Query on Demand' static/llms.txt | head -3
 ```
 Expected: qod link count `38`; the intro sentence and the section heading both match.
 
@@ -973,7 +973,7 @@ Expected: qod link count `38`; the intro sentence and the section heading both m
 
 ```bash
 git add static/llms.txt
-git commit -m "seo: fix llms.txt routes and add the Quack on Demand section
+git commit -m "seo: fix llms.txt routes and add the Query on Demand section
 
 Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 ```
@@ -1037,14 +1037,14 @@ Append to the end of `blog/2026-09-05-duckdb-flight-sql-clients.mdx` (after the 
 
 ```html
 
-<p><strong>See also:</strong> <a href="https://docs.starlake.ai/qod/duckdb/flight-sql-server">A Flight SQL server for DuckDB</a>, <a href="https://docs.starlake.ai/qod/duckdb/adbc">Connect to DuckDB with ADBC</a>, and <a href="https://docs.starlake.ai/qod/duckdb/authentication">DuckDB authentication</a> in the Quack on Demand documentation.</p>
+<p><strong>See also:</strong> <a href="https://docs.starlake.ai/qod/duckdb/flight-sql-server">A Flight SQL server for DuckDB</a>, <a href="https://docs.starlake.ai/qod/duckdb/adbc">Connect to DuckDB with ADBC</a>, and <a href="https://docs.starlake.ai/qod/duckdb/authentication">DuckDB authentication</a> in the Query on Demand documentation.</p>
 ```
 
 Append to the end of `blog/2026-09-20-wp-duckdb-file.md`:
 
 ```markdown
 
-**See also:** [DuckDB access control](https://docs.starlake.ai/qod/duckdb/access-control), [Multi-tenant DuckDB](https://docs.starlake.ai/qod/duckdb/multi-tenant) and [A Flight SQL server for DuckDB](https://docs.starlake.ai/qod/duckdb/flight-sql-server) in the Quack on Demand documentation.
+**See also:** [DuckDB access control](https://docs.starlake.ai/qod/duckdb/access-control), [Multi-tenant DuckDB](https://docs.starlake.ai/qod/duckdb/multi-tenant) and [A Flight SQL server for DuckDB](https://docs.starlake.ai/qod/duckdb/flight-sql-server) in the Query on Demand documentation.
 ```
 
 - [ ] **Step 4: Build both sites and verify links**

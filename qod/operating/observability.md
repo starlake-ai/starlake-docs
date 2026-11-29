@@ -5,7 +5,7 @@ description: "Metrics for a DuckDB gateway through Micrometer: Prometheus, AWS, 
 keywords: ["duckdb metrics", "prometheus", "grafana", "observability"]
 ---
 
-The manager collects metrics through Micrometer and routes them to exactly one sink per process. The sink is selected by `quack-on-demand.metrics.sink` (`QOD_METRICS_SINK`), one of `prometheus`, `aws`, `azure`, `gcp`, or `none`. For the full list of emitted series and their labels, see the [Metrics reference](/qod/reference/metrics).
+The manager collects metrics through Micrometer and routes them to exactly one sink per process. The sink is selected by `query-on-demand.metrics.sink` (`QOD_METRICS_SINK`), one of `prometheus`, `aws`, `azure`, `gcp`, or `none`. For the full list of emitted series and their labels, see the [Metrics reference](/qod/reference/metrics).
 
 ![QoD operator dashboard in Grafana](/img/grafana-dashboard.jpg)
 
@@ -21,7 +21,7 @@ A minimal scrape config:
 
 ```yaml
 scrape_configs:
-  - job_name: quack-on-demand
+  - job_name: query-on-demand
     static_configs:
       - targets: ['quack-manager.svc:20900']
     metrics_path: /metrics
@@ -54,7 +54,7 @@ Grafana runs anonymous-admin for zero-login local use; do not expose port 3000 t
 When the manager runs outside compose (for example in Kubernetes, reached by `kubectl port-forward`), bring up only the observability containers from the `observability/` directory, which scrape the manager via `host.docker.internal:20900`:
 
 ```bash
-kubectl -n qod port-forward svc/qod-quack-on-demand 20900:20900 &
+kubectl -n qod port-forward svc/qod-query-on-demand 20900:20900 &
 docker compose -f deploy/observability/docker-compose.yml up -d
 ```
 
@@ -66,7 +66,7 @@ When a cloud sink is selected the manager pushes metrics on a fixed cadence (def
 
 | Sink | Select with | Required config | Credentials |
 |---|---|---|---|
-| `aws` | `QOD_METRICS_SINK=aws` | `QOD_METRICS_AWS_NAMESPACE` (default `quack-on-demand`) | `DefaultCredentialsProvider` chain (IAM role, env, profile) |
+| `aws` | `QOD_METRICS_SINK=aws` | `QOD_METRICS_AWS_NAMESPACE` (default `query-on-demand`) | `DefaultCredentialsProvider` chain (IAM role, env, profile) |
 | `azure` | `QOD_METRICS_SINK=azure` | `QOD_METRICS_AZURE_KEY` (Application Insights key, required) | `DefaultAzureCredential` (managed identity, env, CLI) |
 | `gcp` | `QOD_METRICS_SINK=gcp` | `QOD_METRICS_GCP_PROJECT_ID` (required) | ADC (`GOOGLE_APPLICATION_CREDENTIALS`, GCE metadata, gcloud) |
 
