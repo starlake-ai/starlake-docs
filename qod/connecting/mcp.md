@@ -175,8 +175,8 @@ Protocol failures (bad token, malformed JSON-RPC, unknown method) come back as H
 
 | Key | Default | Env | Meaning |
 |---|---|---|---|
-| `query-on-demand.mcp.enabled` | `true` | `QOD_MCP_ENABLED` | Serve `POST /mcp` at all |
-| `query-on-demand.mcp.maxRows` | `500` | `QOD_MCP_MAX_ROWS` | Hard cap on rows returned by `run_sql` |
+| `quack-on-demand.mcp.enabled` | `true` | `QOD_MCP_ENABLED` | Serve `POST /mcp` at all |
+| `quack-on-demand.mcp.maxRows` | `500` | `QOD_MCP_MAX_ROWS` | Hard cap on rows returned by `run_sql` |
 
 Statement execution inherits the edge's existing timeouts.
 

@@ -127,14 +127,14 @@ qod branch discard --tenant acme --db acme_tpch --branch feature-x
 
 | Key | Default | Env | Meaning |
 |---|---|---|---|
-| `query-on-demand.branching.enabled` | `true` | `QOD_BRANCH_ENABLED` | Kill switch for every branch endpoint, tool and the expiry sweep |
-| `query-on-demand.branching.defaultTtlHours` | `168` | `QOD_BRANCH_DEFAULT_TTL_HOURS` | Branch lifetime when the creator sets none; `0` never expires |
-| `query-on-demand.branching.sweepSec` | `300` | `QOD_BRANCH_SWEEP_SEC` | Expiry sweep interval (60s floor) |
-| `query-on-demand.branching.maxPerDatabase` | `20` | `QOD_BRANCH_MAX_PER_DATABASE` | Live branches per database |
-| `query-on-demand.branching.mergeTimeoutSec` | `600` | `QOD_BRANCH_MERGE_TIMEOUT_SEC` | Bounded wait for each stage sent to the merge node, during a merge or a proposal's analysis; a late commit is still detected and recorded |
-| `query-on-demand.branching.mergeMaxAttempts` | `5` | `QOD_BRANCH_MERGE_MAX_ATTEMPTS` | Commit attempts while main keeps changing the merged tables, before 409 `concurrent_write` |
-| `query-on-demand.branching.mergeUpdateChunkRows` | `50000000` | `QOD_BRANCH_MERGE_UPDATE_CHUNK_ROWS` | Rows one UPDATE may carry per table; above it the update splits into rowid ranges inside the same transaction |
-| `query-on-demand.branching.nodeReadyTimeoutSec` | `120` | `QOD_BRANCH_NODE_READY_TIMEOUT_SEC` | Wait for the ephemeral merge node to accept connections |
+| `quack-on-demand.branching.enabled` | `true` | `QOD_BRANCH_ENABLED` | Kill switch for every branch endpoint, tool and the expiry sweep |
+| `quack-on-demand.branching.defaultTtlHours` | `168` | `QOD_BRANCH_DEFAULT_TTL_HOURS` | Branch lifetime when the creator sets none; `0` never expires |
+| `quack-on-demand.branching.sweepSec` | `300` | `QOD_BRANCH_SWEEP_SEC` | Expiry sweep interval (60s floor) |
+| `quack-on-demand.branching.maxPerDatabase` | `20` | `QOD_BRANCH_MAX_PER_DATABASE` | Live branches per database |
+| `quack-on-demand.branching.mergeTimeoutSec` | `600` | `QOD_BRANCH_MERGE_TIMEOUT_SEC` | Bounded wait for each stage sent to the merge node, during a merge or a proposal's analysis; a late commit is still detected and recorded |
+| `quack-on-demand.branching.mergeMaxAttempts` | `5` | `QOD_BRANCH_MERGE_MAX_ATTEMPTS` | Commit attempts while main keeps changing the merged tables, before 409 `concurrent_write` |
+| `quack-on-demand.branching.mergeUpdateChunkRows` | `50000000` | `QOD_BRANCH_MERGE_UPDATE_CHUNK_ROWS` | Rows one UPDATE may carry per table; above it the update splits into rowid ranges inside the same transaction |
+| `quack-on-demand.branching.nodeReadyTimeoutSec` | `120` | `QOD_BRANCH_NODE_READY_TIMEOUT_SEC` | Wait for the ephemeral merge node to accept connections |
 
 ## Limits
 

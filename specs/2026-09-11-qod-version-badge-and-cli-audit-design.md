@@ -5,7 +5,7 @@ Status: approved design, pending implementation
 
 ## Goals
 
-1. Display the QoD (Query on Demand) version on the docs site, scoped to `/qod` pages.
+1. Display the QoD (Quack on Demand) version on the docs site, scoped to `/qod` pages.
 2. Ensure the QoD CLI docs cover every `qod` command and every option, as of the v0.8.3 release.
 
 ## Part 1: Version badge
@@ -28,7 +28,7 @@ The spec then reports `version: 0.8.3` and the `/api/` Redoc page matches the re
 
 ### Navbar item
 
-- Add `{ type: "custom-qodVersion", position: "left" }` right after the "Query on Demand" navbar link (non-blog site only).
+- Add `{ type: "custom-qodVersion", position: "left" }` right after the "Quack on Demand" navbar link (non-blog site only).
 - `src/theme/NavbarItem/ComponentTypes.js` maps `custom-qodVersion` to `src/components/QodVersionBadge`.
 - The component uses `useLocation()` and `useDocusaurusContext()`; it returns `null` unless the pathname starts with `/qod` and `qodVersion` is set.
 - When shown, it renders `v0.8.3` as a small rounded pill linking to `pathname:///api/`, styled via a CSS module with theme-aware colors (light and dark).
@@ -42,7 +42,7 @@ The spec then reports `version: 0.8.3` and the `/api/` Redoc page matches the re
 
 ### Ground truth
 
-The CLI is the Python package at `cli/src/qod_cli` in the query-on-demand repo (command modules under `commands/`). Ground truth is a recursive `--help` walk of the CLI **from the v0.8.3 worktree** (not the installed binary, which is 0.8.2):
+The CLI is the Python package at `cli/src/qod_cli` in the quack-on-demand repo (command modules under `commands/`). Ground truth is a recursive `--help` walk of the CLI **from the v0.8.3 worktree** (not the installed binary, which is 0.8.2):
 
 - Enumerate every top-level command, every subcommand, and for each: its options/flags, argument names, and defaults as printed by `--help`.
 - Save the walk output to a scratch file as the checklist.

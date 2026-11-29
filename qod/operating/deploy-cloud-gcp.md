@@ -2,11 +2,11 @@
 id: deploy-cloud-gcp
 title: "Google Cloud: single node and fleet with Terraform"
 sidebar_label: Google Cloud
-description: "Deploy query-on-demand on Google Cloud with Terraform: one VM with Cloud SQL and a GCS bucket, or a fleet of VMs with active-active managers behind a passthrough load balancer."
+description: "Deploy quack-on-demand on Google Cloud with Terraform: one VM with Cloud SQL and a GCS bucket, or a fleet of VMs with active-active managers behind a passthrough load balancer."
 keywords: ["google cloud", "gcp", "terraform", "compute engine", "cloud sql", "gcs", "iap", "duckdb deployment", "no kubernetes", "fleet"]
 ---
 
-Audience: platform engineer deploying query-on-demand (QoD) into a Google Cloud project.
+Audience: platform engineer deploying quack-on-demand (QoD) into a Google Cloud project.
 Scenario: one VM for evaluation or a small team, or a fleet of VMs with at least two managers for high availability, both built with one `terraform apply`.
 
 The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/gcp) repository, folder `terraform/gcp/`. It has two stacks:
@@ -16,7 +16,7 @@ The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/sta
 | Single node | `terraform/gcp/single-node` | One Compute Engine VM running the manager and its nodes (local runtime) |
 | Fleet | `terraform/gcp/fleet` | `worker_count` VMs, each running a fleet worker, with managers on the first `manager_count` of them, behind a passthrough Network Load Balancer |
 
-Both run the pinned `starlakeai/query-on-demand` Docker image under systemd, on the host network. There is no Kubernetes. Both share the modules in `terraform/gcp/modules/` (network, postgres, storage, instance, disk, fleet-vm, fleet-lb, fleet-firewall).
+Both run the pinned `starlakeai/quack-on-demand` Docker image under systemd, on the host network. There is no Kubernetes. Both share the modules in `terraform/gcp/modules/` (network, postgres, storage, instance, disk, fleet-vm, fleet-lb, fleet-firewall).
 
 ## Architecture
 
@@ -32,7 +32,7 @@ zones:
 nodes:
   clients: {label: SQL clients, kind: client, detail: flightsql_allowed_cidrs}
   operator: {label: Operator, kind: person, detail: operator_cidr}
-  vm: {label: qod-manager VM, kind: server, accent: true, in: vpc, detail: ["e2-standard-4, Ubuntu 24.04", "static external IP, no service account", "query-on-demand.service (Docker)", ":31338 FlightSQL, TLS", ":20900 REST and UI, closed by default"]}
+  vm: {label: qod-manager VM, kind: server, accent: true, in: vpc, detail: ["e2-standard-4, Ubuntu 24.04", "static external IP, no service account", "quack-on-demand.service (Docker)", ":31338 FlightSQL, TLS", ":20900 REST and UI, closed by default"]}
   sql: {label: Cloud SQL for PostgreSQL 16, kind: database, in: project, detail: ["private IP only, TLS required", control plane and DuckLake catalogs]}
   gcs: {label: GCS bucket, kind: bucket, in: project, detail: [qod-ducklake-xxxx, S3-compatible XML API, HMAC key of a bucket-scoped account]}
 edges:
@@ -152,7 +152,7 @@ Google's health-check ranges are `35.191.0.0/16`, `130.211.0.0/22`, `209.85.152.
 
 | File | Where | Holds |
 |---|---|---|
-| `/etc/query-on-demand.env` | Single node; every manager VM | `QOD_ADMIN_PASSWORD`, `QOD_PG_PASSWORD`, `QOD_S3_ACCESS_KEY_ID` and `QOD_S3_SECRET_ACCESS_KEY` (HMAC key), `QOD_SESSION_JWT_SECRET`, `QOD_FLEET_JOIN_TOKEN` (fleet) |
+| `/etc/quack-on-demand.env` | Single node; every manager VM | `QOD_ADMIN_PASSWORD`, `QOD_PG_PASSWORD`, `QOD_S3_ACCESS_KEY_ID` and `QOD_S3_SECRET_ACCESS_KEY` (HMAC key), `QOD_SESSION_JWT_SECRET`, `QOD_FLEET_JOIN_TOKEN` (fleet) |
 | `/etc/qod-postgres.env` | Single node with `postgres_mode = "local"` | Local PostgreSQL superuser password |
 | `/etc/qod/worker.env` | Every fleet VM | `QOD_FLEET_JOIN_TOKEN` |
 
@@ -224,7 +224,7 @@ The stacks enable the APIs they need themselves (Compute; Cloud SQL Admin and Se
 
    ```bash
    IP=$(terraform output -raw manager_public_ip)     # private mode: manager_private_ip
-   ssh ubuntu@"$IP" 'sudo cloud-init status --wait && systemctl is-active query-on-demand'
+   ssh ubuntu@"$IP" 'sudo cloud-init status --wait && systemctl is-active quack-on-demand'
    ssh ubuntu@"$IP" 'curl -s http://127.0.0.1:20900/health; curl -s http://127.0.0.1:20900/ready'
    ```
 
@@ -362,7 +362,7 @@ sudo journalctl CONTAINER_NAME=qod-manager -f
 The systemd unit (preflight, database wait, image pull):
 
 ```bash
-sudo journalctl -u query-on-demand
+sudo journalctl -u quack-on-demand
 ```
 
 On a single node with `postgres_mode = "local"`, the local PostgreSQL:
@@ -389,8 +389,8 @@ sudo journalctl -u qod-worker
 
 **Upgrade in place** (no rebuild). The units read `QOD_IMAGE` and `QOD_VERSION` from the env file and pull a missing tag once.
 
-- Single node: set `QOD_VERSION=<new>` in `/etc/query-on-demand.env`, then `sudo systemctl restart query-on-demand`.
-- Fleet, one VM at a time, managers one at a time: set `QOD_VERSION=<new>` in `/etc/qod/worker.env` on every VM and in `/etc/query-on-demand.env` on manager VMs. Then run `sudo systemctl restart query-on-demand qod-worker` on a manager VM, and `sudo systemctl restart qod-worker` on a worker-only VM (it has no `query-on-demand` unit).
+- Single node: set `QOD_VERSION=<new>` in `/etc/quack-on-demand.env`, then `sudo systemctl restart quack-on-demand`.
+- Fleet, one VM at a time, managers one at a time: set `QOD_VERSION=<new>` in `/etc/qod/worker.env` on every VM and in `/etc/quack-on-demand.env` on manager VMs. Then run `sudo systemctl restart quack-on-demand qod-worker` on a manager VM, and `sudo systemctl restart qod-worker` on a worker-only VM (it has no `quack-on-demand` unit).
 
 Set the same `qod_version` in `terraform.tfvars`. A later rebuild runs whatever tag Terraform renders into cloud-init, and changing `qod_version` there replaces the VM (every VM on a fleet). Read [Upgrading](../upgrading/to-0-11.md) for the release notes.
 

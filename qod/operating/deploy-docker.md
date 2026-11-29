@@ -31,7 +31,7 @@ Three optional profiles add services only when you ask for them: `seaweedfs` (an
 The `scripts/docker/run-docker-compose.sh` wrapper handles port preflight, profile auto-detection, optional demo seeding, and readiness waiting. `QOD_VERSION` picks where the image comes from: a published tag (default `latest`) is pulled, `BUILD` builds it from the repo's Dockerfile, and `LOCAL` reuses the image a previous `BUILD` produced:
 
 ```bash
-# Pull the published image starlakeai/query-on-demand and start (default).
+# Pull the published image starlakeai/quack-on-demand and start (default).
 ./scripts/docker/run-docker-compose.sh
 
 # Pin a version.
@@ -195,15 +195,15 @@ docker compose --project-directory . -f deploy/docker/docker-compose.yml -f depl
 
 ## The image
 
-`starlakeai/query-on-demand` is one image for every role, chosen by its first argument:
+`starlakeai/quack-on-demand` is one image for every role, chosen by its first argument:
 
 | Argument | Runs |
 |---|---|
-| none, or `manager` | The manager (`java -jar /app/query-on-demand.jar`), what the compose file's `quack` service runs |
+| none, or `manager` | The manager (`java -jar /app/quack-on-demand.jar`), what the compose file's `quack` service runs |
 | `worker` | A [fleet server](deploy-fleet.md#run-servers-as-docker-containers): `qod fleet join`, one node per container (compose `command: [worker]`) |
 | anything else | Passed to the jar |
 
-`starlakeai/quack-on-demand-worker` is a deprecated alias, the same image in its worker role, published for two releases after 0.14.2: move fleet servers to `starlakeai/query-on-demand` with `command: [worker]`.
+`starlakeai/quack-on-demand-worker` is a deprecated alias, the same image in its worker role, published for two releases after 0.14.2: move fleet servers to `starlakeai/quack-on-demand` with `command: [worker]`.
 
 The image needs nothing from the network and nothing writable at run time, so it can run with a read-only root filesystem and no access to the internet. It ships every DuckDB extension a node or the manager's own DuckDB loads, and `qod-node` with its `libduckdb` at `/opt/qod-node` (`QOD_NODE_BIN`). It carries the `qod` CLI for its healthchecks (`qod healthcheck manager|worker`) and the worker role, without the dependencies of `qod sql`. The image has no `curl`, so a healthcheck uses those commands, with a `timeout:` (5 seconds) of its own.
 
@@ -211,15 +211,15 @@ The manager always runs with `-XX:+ExitOnOutOfMemoryError` ahead of `JAVA_OPTS`,
 
 ### Signed images
 
-Every release and snapshot of `starlakeai/query-on-demand`, `starlakeai/query-on-demand-node` and the `starlakeai/quack-on-demand-worker` alias is signed keyless with cosign by the GitHub workflow that built it, and carries an SBOM and SLSA provenance as attestations. Verify an image before you run it:
+Every release and snapshot of `starlakeai/quack-on-demand`, `starlakeai/quack-on-demand-node` and the `starlakeai/quack-on-demand-worker` alias is signed keyless with cosign by the GitHub workflow that built it, and carries an SBOM and SLSA provenance as attestations. Verify an image before you run it:
 
 ```bash
-cosign verify starlakeai/query-on-demand:<tag> \
+cosign verify starlakeai/quack-on-demand:<tag> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/starlake-ai/(qod|quack-on-demand)/\.github/workflows/(release|snapshot)\.yml@'
 ```
 
-A snapshot of `starlakeai/query-on-demand-node` is signed by its own workflow: verify it with `(release|quack-node-snapshot)` in place of `(release|snapshot)`. The [container layout for one host](deploy-single-server.md#9-one-host-as-containers) runs this check itself when `cosign` is installed.
+A snapshot of `starlakeai/quack-on-demand-node` is signed by its own workflow: verify it with `(release|quack-node-snapshot)` in place of `(release|snapshot)`. The [container layout for one host](deploy-single-server.md#9-one-host-as-containers) runs this check itself when `cosign` is installed.
 
 ## Corporate proxy
 

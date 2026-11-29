@@ -115,7 +115,7 @@ options (`disable_ssl := true` on `quack_query`). See [TLS](/qod/operating/tls) 
   `QOD_QUACK_PORT`, `QOD_QUACK_TLS_ENABLED`, `QOD_QUACK_TLS_CERT_CHAIN`,
   `QOD_QUACK_TLS_PRIVATE_KEY`, `QOD_QUACK_MAX_HEARTBEAT_SEC`, `QOD_QUACK_MAX_BODY_BYTES`); see
   the [configuration reference](/qod/reference/configuration#quack-native). Session TTL and the
-  scale-to-zero resume hold reuse `query-flightsql.sessionTtlSec` and `resumeHoldTimeoutSec`.
+  scale-to-zero resume hold reuse `quack-flightsql.sessionTtlSec` and `resumeHoldTimeoutSec`.
 - **Ports:** Docker exposes `9494` (`QUACK_PORT` in the compose file); the Helm chart adds a
   `<release>-quack` Service (`service.quack.*`, `quack.enabled`, `quack.tls.enabled`).
 - **HA:** Quack sessions are per manager replica, like FlightSQL sessions. Under HA, put a
@@ -127,7 +127,7 @@ options (`disable_ssl := true` on `quack_query`). See [TLS](/qod/operating/tls) 
 
 The front door speaks Quack protocol 3, the protocol of DuckDB 2.0: DuckDB 2.0.0 and 2.0.1
 clients both reach it. A DuckDB 1.x client is refused at `ATTACH` with
-`query-on-demand requires a DuckDB 2.0 client (Quack protocol 3); this client (<version>) speaks
+`quack-on-demand requires a DuckDB 2.0 client (Quack protocol 3); this client (<version>) speaks
 <min>..<max>`: upgrade it to DuckDB 2.0.
 
 Clients that send each statement as `<alias>.query('<sql>')` on the attached catalog, such as
