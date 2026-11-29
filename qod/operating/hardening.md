@@ -132,7 +132,7 @@ Iceberg manifest can point it at a local path. When every database's data lies o
 object storage, close both on the manager:
 
 ```bash
-QOD_NODE_ALLOW_LOCAL_FILES=false   # quack-on-demand.nodeFiles.allowLocal, default true
+QOD_NODE_ALLOW_LOCAL_FILES=false   # query-on-demand.nodeFiles.allowLocal, default true
 ```
 
 | Deployment | Where to set it |

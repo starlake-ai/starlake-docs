@@ -11,7 +11,7 @@ It is off by default. Nothing in this page applies until `QOD_MANAGED_STORE_ENAB
 
 ## Configuration
 
-The `quack-on-demand.managedObjectStore` block. As always, prefer the environment variables over editing the bundled `application.conf`.
+The `query-on-demand.managedObjectStore` block. As always, prefer the environment variables over editing the bundled `application.conf`.
 
 | Key | Env var | Default | Meaning |
 |---|---|---|---|

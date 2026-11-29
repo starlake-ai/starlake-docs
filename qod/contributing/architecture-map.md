@@ -46,19 +46,19 @@ The routing core (`FlightSqlRouter`, `Router`, `StatementClassifier`, `RoleMatch
 
 | Package | Responsibility |
 |---|---|
-| `ai.starlake.quack` (`Main.scala`, `boot/`) | Wiring: load config, pick the state store, build the auth service and the node decision pipeline, select the runtime backend, mount endpoints. |
-| `ai.starlake.quack.edge` | The FlightSQL edge: `FlightEdgeServer`, `FlightProducerImpl`, `FlightSqlRouter`, sessions, the Quack HTTP adapter. |
-| `ai.starlake.quack.edge.authz` | In-engine authorization on the manager side: session handles and node keys, the `/api/internal/authz/decide` and `/credentials` routes, `AuthzDecider`, function and setting classification. |
-| `ai.starlake.quack.edge.auth` | Authentication providers (database, JWT, OIDC, OAuth), `AuthScope` realm tagging, `TenantOidcRegistry` for per-tenant OAuth client overrides, role extraction. |
-| `ai.starlake.quack.secrets` | `SecretRefResolver` -- shared `env:` / `aws-sm:` / etc. reference resolution used by per-tenant OIDC `clientSecretRef` (and reusable elsewhere). |
-| `ai.starlake.quack.edge.config` / `edge.catalog` | Auth/session config types and the DuckLake catalog resolver. |
-| `ai.starlake.quack.route` | The routing core: `Router`, `RoleMatcher`, `StatementClassifier`. |
-| `ai.starlake.quack.ondemand` | The control plane: `ManagerServer`, `PoolSupervisor`, the REST handlers, state stores, RBAC, manifest, runtime backends. |
-| `ai.starlake.quack.ondemand.runtime` | The `QuackBackend` strategy and its local / Kubernetes / fleet implementations. |
-| `ai.starlake.quack.edge.policy` | The gateway's checks for policy holders: `ProtectedWriteGuard` (writes, DDL and batches touching a covered table, time travel, statement shapes the parser cannot read as DuckDB does), `StatementExcerpt`, `StatementTextScreen`. |
-| `ai.starlake.quack.edge.cls` / `edge.rls` | Mask and row-predicate validation (`TransformSqlValidator`, `MaskForms`, `RowPredicateValidator`), identity tokens (`RowPolicyIdentity`), the boot reports of stored policies. |
+| `ai.starlake.query` (`Main.scala`, `boot/`) | Wiring: load config, pick the state store, build the auth service and the node decision pipeline, select the runtime backend, mount endpoints. |
+| `ai.starlake.query.edge` | The FlightSQL edge: `FlightEdgeServer`, `FlightProducerImpl`, `FlightSqlRouter`, sessions, the Quack HTTP adapter. |
+| `ai.starlake.query.edge.authz` | In-engine authorization on the manager side: session handles and node keys, the `/api/internal/authz/decide` and `/credentials` routes, `AuthzDecider`, function and setting classification. |
+| `ai.starlake.query.edge.auth` | Authentication providers (database, JWT, OIDC, OAuth), `AuthScope` realm tagging, `TenantOidcRegistry` for per-tenant OAuth client overrides, role extraction. |
+| `ai.starlake.query.secrets` | `SecretRefResolver` -- shared `env:` / `aws-sm:` / etc. reference resolution used by per-tenant OIDC `clientSecretRef` (and reusable elsewhere). |
+| `ai.starlake.query.edge.config` / `edge.catalog` | Auth/session config types and the DuckLake catalog resolver. |
+| `ai.starlake.query.route` | The routing core: `Router`, `RoleMatcher`, `StatementClassifier`. |
+| `ai.starlake.query.ondemand` | The control plane: `ManagerServer`, `PoolSupervisor`, the REST handlers, state stores, RBAC, manifest, runtime backends. |
+| `ai.starlake.query.ondemand.runtime` | The `QuackBackend` strategy and its local / Kubernetes / fleet implementations. |
+| `ai.starlake.query.edge.policy` | The gateway's checks for policy holders: `ProtectedWriteGuard` (writes, DDL and batches touching a covered table, time travel, statement shapes the parser cannot read as DuckDB does), `StatementExcerpt`, `StatementTextScreen`. |
+| `ai.starlake.query.edge.cls` / `edge.rls` | Mask and row-predicate validation (`TransformSqlValidator`, `MaskForms`, `RowPredicateValidator`), identity tokens (`RowPolicyIdentity`), the boot reports of stored policies. |
 | `ai.starlake.acl` | The SQL parser the protected-write guard and the metadata filter use. |
-| `ai.starlake.quack.observability` | Micrometer metrics and the sink selection. |
+| `ai.starlake.query.observability` | Micrometer metrics and the sink selection. |
 
 ## State and storage
 

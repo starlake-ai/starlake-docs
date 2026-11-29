@@ -2,7 +2,7 @@
 id: deploy-cloud-aws
 title: "AWS: single node and fleet with Terraform"
 sidebar_label: AWS
-description: "Deploy quack-on-demand on AWS with Terraform: one EC2 instance on RDS and S3, or a fleet of EC2 workers with active-active managers behind a Network Load Balancer."
+description: "Deploy query-on-demand on AWS with Terraform: one EC2 instance on RDS and S3, or a fleet of EC2 workers with active-active managers behind a Network Load Balancer."
 keywords: ["aws", "terraform", "ec2", "rds", "s3", "network load balancer", "duckdb deployment", "fleet", "single node", "no kubernetes"]
 ---
 
@@ -14,7 +14,7 @@ QoD runs on AWS in two shapes:
 - **Single node**: one EC2 instance runs the manager, which spawns its DuckDB nodes as child processes inside its container (the local runtime).
 - **Fleet**: `worker_count` EC2 instances each run a fleet worker (one DuckDB node), and the first `manager_count` of them also run a manager, behind a Network Load Balancer.
 
-Both shapes run the Docker image `starlakeai/quack-on-demand` under systemd, on the host network. There is no Kubernetes and nothing is built on the instances. The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws) repository, folder `terraform/aws/`: `single-node/`, `fleet/`, and the shared `modules/`.
+Both shapes run the Docker image `starlakeai/query-on-demand` under systemd, on the host network. There is no Kubernetes and nothing is built on the instances. The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws) repository, folder `terraform/aws/`: `single-node/`, `fleet/`, and the shared `modules/`.
 
 For the runtimes themselves, see [Single-server production deployment](./deploy-single-server.md) and [Fleet deployment](./deploy-fleet.md). This page covers what the AWS stacks create and how to run them.
 
@@ -37,7 +37,7 @@ nodes:
     kind: server
     accent: true
     in: pub
-    detail: [Ubuntu 22.04, Elastic IP, systemd unit quack-on-demand, qod-manager and local nodes]
+    detail: [Ubuntu 22.04, Elastic IP, systemd unit query-on-demand, qod-manager and local nodes]
   rds:
     label: RDS PostgreSQL 16
     kind: database
@@ -77,7 +77,7 @@ What gets created (`terraform/aws/single-node/main.tf`, about 26 resources with 
 | `data-volume` | Either local mode: encrypted EBS volume, `gp3` (`data_volume_type`), 100 GiB (`data_volume_size_gb`, at least 10). |
 | `instance` | EC2 `t3.large` (`instance_type`), latest Canonical Ubuntu 22.04 amd64 AMI, 30 GiB encrypted `gp3` root disk, key pair `qod-key`, the rendered cloud-init as user data. `public` adds the Elastic IP. |
 
-The manager reads its settings from `/etc/quack-on-demand.env`. The DuckLake data path is `s3://<ducklake_bucket>/qod` with S3, or `/srv/qod-data/ducklake/qod` with `local`. On a GCP run of the same template layout, a database `acme_lake` created through the CLI landed in `/srv/qod-data/ducklake/acme_lake`, next to `qod`, not inside it. Expect the same on AWS (`s3://<ducklake_bucket>/acme_lake/` with S3); this has not been checked on AWS.
+The manager reads its settings from `/etc/query-on-demand.env`. The DuckLake data path is `s3://<ducklake_bucket>/qod` with S3, or `/srv/qod-data/ducklake/qod` with `local`. On a GCP run of the same template layout, a database `acme_lake` created through the CLI landed in `/srv/qod-data/ducklake/acme_lake`, next to `qod`, not inside it. Expect the same on AWS (`s3://<ducklake_bucket>/acme_lake/` with S3); this has not been checked on AWS.
 
 ### Fleet
 
@@ -173,7 +173,7 @@ In `network_mode = "public"` the single-node security group adds no rule for a p
 
 **SSH path.** Single node: straight to the Elastic IP (`public`), or to `manager_private_ip` from a host that reaches the VPC (`private`). Fleet: `ssh ubuntu@<lb_address>` lands on manager 0; every other VM is one hop further, `ssh -J ubuntu@<lb_address> ubuntu@<private ip>`. The login user is `ubuntu`.
 
-**Secrets.** Every secret lives in root-only (`0600`) env files on the instances: `/etc/quack-on-demand.env` on managers (PostgreSQL password, S3 access key, admin password, session secret, join token), `/etc/qod/worker.env` on every fleet VM (join token only), `/etc/qod-postgres.env` with a local PostgreSQL. Docker hands the values to the containers. The fleet stack has no secret outputs. The single-node stack echoes `admin_password` (your own tfvars value) as a sensitive output for scripts. Both stacks render the secrets into the instances' user data, so they also sit in the local `terraform.tfstate`: keep it out of git, or move it to an encrypted remote backend.
+**Secrets.** Every secret lives in root-only (`0600`) env files on the instances: `/etc/query-on-demand.env` on managers (PostgreSQL password, S3 access key, admin password, session secret, join token), `/etc/qod/worker.env` on every fleet VM (join token only), `/etc/qod-postgres.env` with a local PostgreSQL. Docker hands the values to the containers. The fleet stack has no secret outputs. The single-node stack echoes `admin_password` (your own tfvars value) as a sensitive output for scripts. Both stacks render the secrets into the instances' user data, so they also sit in the local `terraform.tfstate`: keep it out of git, or move it to an encrypted remote backend.
 
 **Instance metadata.** Both stacks require IMDSv2 with a hop limit of 1, and cloud-init installs an nftables rule that drops TCP 80 to `169.254.169.254` for every non-root user. Containers run on the host network as uid 1000, so the rule keeps them, and the DuckDB nodes, away from the user data, which holds the database password and the S3 key.
 
@@ -250,7 +250,7 @@ There is no API to enable on AWS. The default region is `eu-west-3`.
 5. Check the service:
 
    ```bash
-   ssh -i ~/.ssh/qod-aws ubuntu@"$IP" 'sudo systemctl is-active quack-on-demand'          # active
+   ssh -i ~/.ssh/qod-aws ubuntu@"$IP" 'sudo systemctl is-active query-on-demand'          # active
    ssh -i ~/.ssh/qod-aws ubuntu@"$IP" 'curl -s http://127.0.0.1:20900/health; echo'
    ssh -i ~/.ssh/qod-aws ubuntu@"$IP" 'curl -s http://127.0.0.1:20900/ready; echo'
    ```
@@ -310,7 +310,7 @@ There is no API to enable on AWS. The default region is `eu-west-3`.
    ```bash
    ssh-add ~/.ssh/qod-aws
    LB=$(terraform output -raw lb_address)
-   ssh ubuntu@"$LB" 'sudo cloud-init status --wait && systemctl is-active quack-on-demand qod-worker qod-haproxy'
+   ssh ubuntu@"$LB" 'sudo cloud-init status --wait && systemctl is-active query-on-demand qod-worker qod-haproxy'
    for ip in $(terraform output -json worker_ips | jq -r '.[]'); do
      ssh -J ubuntu@"$LB" ubuntu@"$ip" 'sudo cloud-init status --wait; systemctl is-active qod-worker qod-haproxy'
    done
@@ -381,7 +381,7 @@ sudo journalctl CONTAINER_NAME=qod-manager -f
 ```
 
 ```bash
-sudo journalctl -u quack-on-demand --no-pager | tail -40
+sudo journalctl -u query-on-demand --no-pager | tail -40
 ```
 
 On fleet VMs, also `sudo journalctl CONTAINER_NAME=qod-worker -f`, `sudo journalctl CONTAINER_NAME=qod-haproxy -f` and `sudo journalctl -u qod-worker`. On a single node with a local PostgreSQL, `sudo systemctl status qod-postgres`.
@@ -389,11 +389,11 @@ On fleet VMs, also `sudo journalctl CONTAINER_NAME=qod-worker -f`, `sudo journal
 **Upgrade in place, single node.** Edit the version in the env file and restart; the unit pulls the new tag once:
 
 ```bash
-sudo sed -i 's/^QOD_VERSION=.*/QOD_VERSION=<new>/' /etc/quack-on-demand.env
-sudo systemctl restart quack-on-demand
+sudo sed -i 's/^QOD_VERSION=.*/QOD_VERSION=<new>/' /etc/query-on-demand.env
+sudo systemctl restart query-on-demand
 ```
 
-**Upgrade in place, fleet.** One VM at a time, managers one after the other so one always stays up: set `QOD_VERSION=<new>` in `/etc/qod/worker.env` and, on managers, in `/etc/quack-on-demand.env`, then `sudo systemctl restart qod-worker` (and `sudo systemctl restart quack-on-demand` on managers).
+**Upgrade in place, fleet.** One VM at a time, managers one after the other so one always stays up: set `QOD_VERSION=<new>` in `/etc/qod/worker.env` and, on managers, in `/etc/query-on-demand.env`, then `sudo systemctl restart qod-worker` (and `sudo systemctl restart query-on-demand` on managers).
 
 In both stacks, set the same `qod_version` in `terraform.tfvars` afterwards. Changing `qod_version` in Terraform changes the user data, and any user data change replaces the instance (`user_data_replace_on_change`): on the fleet, every VM at once. Read the [upgrade notes](../upgrading/to-0-11.md) before a version jump.
 

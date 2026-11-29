@@ -13,7 +13,7 @@ The FlightSQL edge authenticates every client connection before routing any quer
 The caller picks the realm at the wire:
 
 - **Tenant realm** (default) - manager UI login with a tenant filled in, or FlightSQL handshake with `?tenant=X&pool=Y` and no superuser flag. Credentials are validated against tenant `X`'s configured provider (`qodstate_tenant.authConfig`). The matching `qodstate_user` row must have `tenant = X`.
-- **System realm** - manager UI login with the tenant field left blank, or FlightSQL handshake with `?superuser=true`. Credentials are validated against the manager's global providers (`quack-flightsql.auth.*`). The matching `qodstate_user` row must have `tenant IS NULL`.
+- **System realm** - manager UI login with the tenant field left blank, or FlightSQL handshake with `?superuser=true`. Credentials are validated against the manager's global providers (`query-flightsql.auth.*`). The matching `qodstate_user` row must have `tenant IS NULL`.
 
 The two realms are strictly separated: a system credential cannot authenticate a tenant-scoped login, and vice versa. The DB authenticator uses two distinct queries (`auth.database.systemQuery` and `auth.database.tenantQuery`) instead of an `OR (tenant IS NULL OR tenant = ?)` fallback.
 
@@ -202,7 +202,7 @@ With an OIDC provider enabled, an IdP's role claim grants nothing on the managem
 
 ## Per-tenant OIDC client override (Google)
 
-By default every Google OIDC tenant validates tokens against the single `quack-flightsql.auth.google.*` block - one `clientId` / `clientSecret` for the whole manager. Tenants on Google can OPT IN to a dedicated OAuth client by setting the per-tenant `clientId` field on the tenant's auth provider in the UI (or via `setTenantAuth` in the REST API):
+By default every Google OIDC tenant validates tokens against the single `query-flightsql.auth.google.*` block - one `clientId` / `clientSecret` for the whole manager. Tenants on Google can OPT IN to a dedicated OAuth client by setting the per-tenant `clientId` field on the tenant's auth provider in the UI (or via `setTenantAuth` in the REST API):
 
 - `clientId` - the tenant's Google OAuth client ID (e.g. `<tenant>.apps.googleusercontent.com`).
 
