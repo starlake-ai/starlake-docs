@@ -67,7 +67,7 @@ There is no transparent replay: QoD does not buffer or re-execute the transactio
 
 | State | Location | Impact |
 |---|---|---|
-| Recent statements | `StatementHistoryStore`, a 256-entry in-memory ring buffer per manager | The "Recent statements" panels of the Nodes and Profile pages (and `qod profile statements`) start empty. The persisted statement history is kept. |
+| Recent statements | `StatementHistoryStore`, a 256-entry in-memory ring buffer per manager | The "Recent statements" panels of the Dashboard and of **Profile > Recent statements** (and `qod profile statements`) start empty. The persisted statement history is kept. |
 | Per-node EWMA latency and total served | `NodeLoadTracker` | Routing load data resets to zero. Traffic distributes evenly until the EWMA converges over the next few seconds of live traffic. |
 | Per-node latency histogram (p50/p95/p99) | `NodeLoadTracker` latency ring (256-sample window) | UI latency widgets reset to zero. |
 | FlightSQL and native front door sessions | `SessionRegistry` | Every client must reconnect. An open front door transaction is rolled back on its node. |

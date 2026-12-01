@@ -28,11 +28,34 @@ For how credentials are validated and how to wire an external provider, see [Aut
 
 ## Profile page (regular users)
 
-A tenant-scoped `kind=user` principal signing in with a database-backed password login (not OIDC, not the blank/superuser login) lands on a stripped-down Profile page (`/ui/settings/profile`) instead of the operator console. Their sidebar has no tenant switcher and holds only **Settings > Profile**, **Workbench** when the [Starlake integration](#workbench) is configured, and **Sign out**; no operator route is even mounted, and any other URL lands back on the profile. The page lets them change their own password (username, tenant, and role are read-only), view their own access statistics (their usage and recent statements, the same data the [Usage](#usage) and [Statements](#statements) pages show an admin, scoped to just that user), manage their personal access tokens, and register their own **S3 credentials**: each an `s3://` scope (a bucket or a prefix) with an access key id, a write-only secret and optional session token, region, endpoint and URL style. Their statements reach an `s3://` location only under a scope they hold keys for, signed with those keys; a database's data folder is never reachable this way. Saving a scope they already hold replaces its keys.
+A tenant-scoped `kind=user` principal signing in with a database-backed password login (not OIDC, not the blank/superuser login) lands on their **Profile** (`/ui/settings/profile`, which opens its Account section) instead of the operator console. Their sidebar has no tenant switcher and holds only the [module links](#module-links) meant for tenant users, if any, the **Profile** group and **Sign out**; no operator route is even mounted, and any other URL lands back on the profile.
 
-A **Recover a dropped table** card lists, for a database they may connect to, the dropped tables they may recover (the name is free of any live table or view and their grants cover a read of it), each with its drop time, an optional new name and an **Undrop** action. The recovery runs as them, so it also needs the right to create tables in the table's schema; a refusal is shown as the server words it. It is the same recovery as `UNDROP TABLE schema.table [AS new_name]` in SQL (see [Administer with SQL](../administration/sql-administration.md#recover-a-dropped-table)).
+Profile has one sidebar entry per section, each a page of its own at `/ui/settings/profile/<section>`. Admins and superusers get the same group in their console (see [Navigation](#navigation)):
 
-The server enforces this independently of the UI: such a session's REST calls are demoted to a fixed allowlist (`whoami`, `logout`, `/api/profile/usage`, `/api/profile/statements`, `/api/profile/pools`, `/api/profile/s3/{list,add,remove}`, `/api/profile/recoverable`, `/api/profile/undrop` and the user's own `/api/auth/pat/*`) and answer `403 admin_required` on everything else, so a deep link to an operator page 403s on its first fetch rather than leaking data. The `qod profile usage`, `statements`, `pools`, `s3`, `recoverable` and `undrop` CLI commands hit the same endpoints. The two recovery endpoints name no tenant: they act in the caller's own tenant only, and a superuser, who has none, is told to use the catalog undrop endpoints.
+| Section | Path | What it holds |
+|---|---|---|
+| **Account** | `account` | Username, tenant and role, read-only. |
+| **Change password** | `password` | Their own password change. |
+| **Access tokens** | `tokens` | Their personal access tokens; see [Access tokens](#access-tokens). |
+| **S3 credentials** | `s3` | Their own S3 keys, below. |
+| **Recover tables** | `recover` | Dropped tables they may recover, below. Not shown to a superuser. |
+| **Usage** | `usage` | Their own statement and error counts for the last 30 days, the same data the [Usage](#usage) page shows an admin, scoped to just that user. |
+| **Recent statements** | `statements` | Their own recent statements, as the [Statements](#statements) page shows them to an admin. |
+
+**S3 credentials** registers their own keys: each an `s3://` scope (a bucket or a prefix) with an access key id, a write-only secret and optional session token, region, endpoint and URL style. Their statements reach an `s3://` location only under a scope they hold keys for, signed with those keys; a database's data folder is never reachable this way. Saving a scope they already hold replaces its keys.
+
+**Recover tables** lists, for a database they may connect to, the dropped tables they may recover (the name is free of any live table or view and their grants cover a read of it), each with its drop time, an optional new name and an **Undrop** action. The recovery runs as them, so it also needs the right to create tables in the table's schema; a refusal is shown as the server words it. It is the same recovery as `UNDROP TABLE schema.table [AS new_name]` in SQL (see [Administer with SQL](../administration/sql-administration.md#recover-a-dropped-table)).
+
+The server enforces this independently of the UI: a regular user's session has its REST calls demoted to a fixed allowlist (`whoami`, `logout`, `/api/profile/usage`, `/api/profile/statements`, `/api/profile/pools`, `/api/profile/s3/{list,add,remove}`, `/api/profile/recoverable`, `/api/profile/undrop` and the user's own `/api/auth/pat/*`), and every other call answers `403 admin_required` on everything else, so a deep link to an operator page 403s on its first fetch rather than leaking data. The `qod profile usage`, `statements`, `pools`, `s3`, `recoverable` and `undrop` CLI commands hit the same endpoints. The two recovery endpoints name no tenant: they act in the caller's own tenant only, and a superuser, who has none, is told to use the catalog undrop endpoints.
+
+### Access tokens
+
+**Profile > Access tokens** lists the signed-in user's personal access tokens with their restrictions, creation, expiry and last-use times, and creates, revokes and deletes them. **Create token** takes a name and the optional restrictions described under [Scoped tokens and delegation](../connecting/mcp.md#scoped-tokens-and-delegation). The new token is shown once, with a **Copy** button, and below it one tab per tool with a ready-made setup using that token:
+
+- **Claude Code**, **Claude Desktop**, **Cursor** and **Other MCP client**: the [MCP server](../connecting/mcp.md) settings, with the token as the bearer.
+- **Python / notebook** (ADBC), **DBeaver / JDBC**, **dbt** (`dbt-qod`) and **qod CLI** (`qod sql`): a FlightSQL connection with the token as the credential (see [Personal access token](../connecting/authenticating.md#personal-access-token)). A **Pool** selector offers the pools the user may connect to that the token's database and pool restrictions leave, and, when the edge serves TLS, a **Skip certificate verification** box covers a self-signed certificate.
+
+A tenant user or admin gets every tab. A superuser gets the MCP tabs only, since FlightSQL refuses a superuser's token, and a [staff user](./platform-staff.md) gets none.
 
 ## Navigation
 
@@ -40,15 +63,15 @@ The console is laid out as a left sidebar and a content column. From top to bott
 
 The navigation tree, for an admin:
 
-- **Platform** - for a superuser, at the top of the tree, one entry per [module page](#platform-section-and-module-pages) when a loaded module adds any; absent otherwise.
+- **Module links** - at the very top, one entry per [module link](#module-links) meant for the signed-in user, when a loaded module declares any.
+- **Platform** - for a superuser, one entry per [module page](#platform-section-and-module-pages) when a loaded module adds any; absent otherwise.
 - **Dashboard** - the live [node dashboard](#dashboard). Under it, **Fleet servers** (see [Servers (fleet)](#servers-fleet)) appears only for a superuser on a manager running the fleet runtime.
-- **Tenant** - **Databases** (with **Catalog**, the [catalog browser](#catalog-browser), nested under it), **Pools**, **Maintenance**, **Branches**, **Auth Provider**, and **Access Control**.
+- **Tenant** - **Databases** (the [catalog browser](#catalog-browser) opens from a database's table count), **Pools**, **Maintenance**, **Branches**, **Authentication**, and **Authorization**.
 - **Users & Access Controls** - **Users**, **Groups**, and **Roles** (see [Users and access control](#users-and-access-control)).
 - **Audit** - **Control Plane**, **Statements**, and **Usage**. The whole group is hidden when `QOD_TELEMETRY_STORE=none`; deep links to the three pages keep working and render a "telemetry is disabled" state.
-- **Workbench** - only when the Starlake integration is configured; see [Workbench](#workbench).
-- **Settings** - **Config** and **Staff** (superusers only), and **Profile** (your own password change, usage, and statements).
+- **Profile** - one entry per [Profile section](#profile-page-regular-users) (Account, Change password, Access tokens, S3 credentials, Recover tables, Usage, Recent statements; a superuser has no Recover tables), then, for superusers only, **Config**, **Security audit** and **Staff**.
 
-Visibility in the sidebar is a convenience only: the server enforces every gate itself, so a deep link to a page you may not use 403s on its first fetch (or, for **Config**, **Staff**, **Fleet servers** and the module pages, is not even routed for a non-superuser).
+Visibility in the sidebar is a convenience only: the server enforces every gate itself, so a deep link to a page you may not use 403s on its first fetch (or, for **Config**, **Security audit**, **Staff**, **Fleet servers** and the module pages, is not even routed for a non-superuser).
 
 ### Tenant switcher
 
@@ -58,7 +81,7 @@ The switcher at the top of the sidebar sets the tenant every page works in. What
 - A **tenant admin** of a single tenant sees that tenant as a fixed label, not a list.
 - An admin who administers several tenants (OIDC sign-in with admin grants on more than one tenant) can switch among exactly those tenants, starting on the tenant they signed in through.
 
-Under **All tenants**, the entries that need one tenant (Databases, Catalog, Pools, Maintenance, Branches, Auth Provider, Access Control, Groups, Roles) stay visible but greyed out with a "Pick a tenant first" hint; reaching one of them by URL shows a "Pick a tenant" card. Dashboard, Users, Control Plane, Statements, and Usage work under All tenants and then cover every tenant. A tenant admin who edits the URL to name a tenant they do not administer is sent back to their own tenant, and an unknown tenant shows a "Tenant not found" card with a link to the tenant list.
+Under **All tenants**, the entries that need one tenant (Databases, Pools, Maintenance, Branches, Authentication, Authorization, Groups, Roles) stay visible but greyed out with a "Pick a tenant first" hint; reaching one of them by URL shows a "Pick a tenant" card. Dashboard, Users, Control Plane, Statements, and Usage work under All tenants and then cover every tenant. A tenant admin who edits the URL to name a tenant they do not administer is sent back to their own tenant, and an unknown tenant shows a "Tenant not found" card with a link to the tenant list.
 
 Switching tenant keeps you in the same section: from `/ui/t/acme/pools` picking `globex` goes to `/ui/t/globex/pools`. A detail page (a pool, a catalog table) drops back to its list, since the pool or table belongs to the previous tenant, and switching to All tenants from a tenant-only section goes to the dashboard. Each page starts fresh on a switch, so no filter or selection carries over from the previous tenant.
 
@@ -73,14 +96,16 @@ The tenant is part of the URL, so every page is bookmarkable and shareable:
 | Catalog | `/ui/t/<tenant>/catalog` (table detail: `/ui/t/<tenant>/catalog/<db>/<schema>/<table>`) |
 | Pools | `/ui/t/<tenant>/pools` (pool detail: `/ui/t/<tenant>/pools/<db>/<pool>`) |
 | Maintenance, Branches | `/ui/t/<tenant>/maintenance`, `/ui/t/<tenant>/branches` |
-| Auth Provider, Access Control | `/ui/t/<tenant>/auth-provider`, `/ui/t/<tenant>/access-control` |
+| Authentication, Authorization | `/ui/t/<tenant>/auth-provider`, `/ui/t/<tenant>/access-control` |
 | Users | `/ui/t/<tenant>/users` or `/ui/all/users` |
 | Groups, Roles | `/ui/t/<tenant>/groups`, `/ui/t/<tenant>/roles` |
 | Control Plane, Statements, Usage | `/ui/t/<tenant>/audit/control-plane`, `.../audit/statements`, `.../audit/usage` (or under `/ui/all/`) |
 | Tenants list | `/ui/tenants` |
 | Fleet servers | `/ui/servers` |
-| Config, Staff, Profile | `/ui/settings/config`, `/ui/settings/staff`, `/ui/settings/profile` |
+| Profile sections | `/ui/settings/profile/<section>` (`/ui/settings/profile` opens Account) |
+| Config, Security audit, Staff | `/ui/settings/config`, `/ui/settings/security-audit`, `/ui/settings/staff` |
 | Module pages | `/ui/x/<module>/<page>` (and any path below it) |
+| Module links | `/ui/link/<module>/<id>` |
 
 `<tenant>` is the tenant id (slug), for example `/ui/t/acme/pools`; the switcher shows the display name. The unscoped pages (tenants, servers, settings) keep the sidebar links pointing at the last tenant you worked in.
 
@@ -90,9 +115,6 @@ URLs from earlier releases redirect to their new homes, so old bookmarks keep wo
 
 The collapse toggle in the sidebar footer shrinks the sidebar to an icon rail; the choice is remembered per browser. In the rail the switcher becomes a single letter (the tenant's initial, `*` for All tenants) that expands the sidebar when clicked. Below 900px wide the sidebar becomes a slide-out drawer opened from the menu button in the top bar; it closes on navigation, on a click outside, or with Escape.
 
-### Workbench
-
-When the Starlake integration is configured, a **Workbench** entry opens Starlake in a new tab, signed in through a single-use SSO ticket minted for your session. It is the only entry besides Profile and Sign out that a regular (non-admin) user also gets. `qod start --with-starflow` and the Docker Compose [`starflow` profile](/qod/operating/deploy-docker#starflow) both configure it for you. On any other setup, see [Run Starflow with QoD](./starflow.md).
 
 ## Platform section and module pages
 
@@ -102,9 +124,13 @@ A module page renders inside the console's layout and session: the sidebar stays
 
 With no module loaded, or none that adds a page, the Platform section is not shown.
 
+### Module links
+
+A module can also add **links** to its own pages, such as a hosted portal. Each link names its audience: tenant users (tenant admins and regular users), staff (platform staff and superusers), or everyone. The console lists the links meant for the signed-in user at the top of the sidebar, in every layout, and opens each in a panel at `/ui/link/<module>/<id>` that shows the module's page inside the content area, the sidebar kept. A link the user may not see redirects to their landing page. The links are navigation only: the page behind each one checks its own access.
+
 ### Staff layout
 
-A staff user signs in through the blank (system) login and gets a layout of their own: no tenant switcher, a **Platform** section with the pages their roles allow, and **Settings > Profile**, where they change their password and manage their personal access tokens. Nothing tenant-scoped is shown or routed: no dashboard, tenants, users, audit or Workbench. They land on their first page, or on Profile when their roles grant no page, and any other URL redirects there. The server enforces the same limits on its side (see [What a staff user reaches](./platform-staff.md#what-a-staff-user-reaches)).
+A staff user signs in through the blank (system) login and gets a layout of their own: no tenant switcher, a **Platform** section with the pages their roles allow, and **Profile** with its **Account**, **Change password** and **Access tokens** sections, plus the [module links](#module-links) meant for staff. Nothing tenant-scoped is shown or routed: no dashboard, tenants, users or audit. They land on their first page, or on Profile when their roles grant no page, and any other URL redirects there. The server enforces the same limits on its side (see [What a staff user reaches](./platform-staff.md#what-a-staff-user-reaches)).
 
 ## Dashboard
 
@@ -124,11 +150,11 @@ The tenant list (`/ui/tenants`, reached through **Manage tenants...** in the [te
 
 What used to be the tabs of a tenant detail page are now separate sidebar pages under **Tenant**, each working on the tenant picked in the switcher and headed with its display name and id:
 
-- **Databases** - create and manage the tenant's databases (tenant-dbs), with **Catalog** nested under it.
+- **Databases** - create and manage the tenant's databases (tenant-dbs); a database's table count opens its [catalog](#catalog-browser).
 - **Pools** - create pools bound to a database and operate them.
 - **Maintenance** and **Branches** - per-database [maintenance](#maintenance) and [branch review](#branches).
-- **Auth Provider** - the tenant's auth provider and its configuration, including its console sign-in (issuer URL, client ID, scopes) and a write-only client secret that is never displayed: the page shows only whether one is set, an empty input keeps it, the **Remove secret** checkbox clears it, and the page warns before a save that changes the issuer URL (which removes the saved secret) and before one that would leave the sign-in incomplete (it needs an issuer URL, a client ID and a secret or secret reference; until then only a superuser, through the system login, can open the tenant's console). A secret reference (`clientSecretRef`, `env:NAME`) is editable by superusers only; tenant admins see it read-only and cannot add one.
-- **Access Control** - who decides data access for the tenant: standard QoD grants (mode `qod`, or the manager default) or the tenant's own OPA server (its URL, policy path, and a write-only bearer token that is never displayed). The page also lists the tenant's **Authorized folders**: the local folders under `<QOD_TENANT_FILES_ROOT>/<tenant id>/` that its non-superuser users may read and write files in, with add and remove actions. A database's data folder stays unreachable whatever is listed; S3 access is per user (their own keys, on the profile page).
+- **Authentication** (formerly **Auth Provider**) - the tenant's auth provider and its configuration, including its console sign-in (issuer URL, client ID, scopes) and a write-only client secret that is never displayed: the page shows only whether one is set, an empty input keeps it, the **Remove secret** checkbox clears it, and the page warns before a save that changes the issuer URL (which removes the saved secret) and before one that would leave the sign-in incomplete (it needs an issuer URL, a client ID and a secret or secret reference; until then only a superuser, through the system login, can open the tenant's console). A secret reference (`clientSecretRef`, `env:NAME`) is editable by superusers only; tenant admins see it read-only and cannot add one.
+- **Authorization** (formerly **Access Control**) - who decides data access for the tenant: standard QoD grants (mode `qod`, or the manager default) or the tenant's own OPA server (its URL, policy path, and a write-only bearer token that is never displayed). The page also lists the tenant's **Authorized folders**: the local folders under `<QOD_TENANT_FILES_ROOT>/<tenant id>/` that its non-superuser users may read and write files in, with add and remove actions. A database's data folder stays unreachable whatever is listed; S3 access is per user (their own keys, under **Profile > S3 credentials**).
 
 ![The Pools page](/img/ui/tenant-pools.png)
 
@@ -234,7 +260,7 @@ The model these screens edit (the EffectiveSet, verbs, wildcards, the two gates)
 
 ## Catalog browser
 
-The catalog browser lists the schemas and tables of a database (the DuckLake catalog). It is reachable from **Tenant > Databases > Catalog** in the sidebar, at `/ui/t/<tenant>/catalog`, for the tenant picked in the switcher, with a database selector (preserved in the URL as `?tenantDb=`), and contextually from the table-count links on the Databases page. Use it to confirm what a pool actually exposes, including federated catalogs attached to the database. A database with external Iceberg catalogs also lists them, in both places; see [Iceberg catalogs](#iceberg-catalogs).
+The catalog browser lists the schemas and tables of a database (the DuckLake catalog). It opens from a database's table count on the **Tenant > Databases** page; the sidebar has no entry of its own for it. The catalog page at `/ui/t/<tenant>/catalog`, for the tenant picked in the switcher, with a database selector (preserved in the URL as `?tenantDb=`), still works for links and bookmarks. Use it to confirm what a pool actually exposes, including federated catalogs attached to the database. A database with external Iceberg catalogs also lists them, in both places; see [Iceberg catalogs](#iceberg-catalogs).
 
 ![The catalog browser with a schema's tables listed](/img/ui/catalog.png)
 
@@ -355,7 +381,7 @@ The full API reference, CSV column contract, retention knob, and scoping rules a
 
 ## Config (superuser only)
 
-**Settings > Config** (`/ui/settings/config`) is a cross-tenant view of the whole deployment, so it is restricted to a superuser admin. It has two parts:
+**Profile > Config** (`/ui/settings/config`) is a cross-tenant view of the whole deployment, so it is restricted to a superuser admin. It has two parts:
 
 - **Configuration** - the resolved `application.conf` rendered as a table of each key, its `QOD_*` env var, description, and effective value, grouped by HOCON path section with a filter box that searches paths, env vars, and descriptions. Sensitive values are masked as `(set)` or `(unset)`. This is the live equivalent of the [Configuration reference](/qod/reference/configuration).
 - **Manifest** - export the entire control-plane configuration as YAML (**Download YAML**) and re-import an edited file via a drag-and-drop dropzone with an explicit **Apply** step; a summary grid reports what the import touched (tenants, tenant-dbs, pools, roles, groups, users). The semantics, redaction, and apply rules are on the [Manifest backup and restore](/qod/operating/manifest) page.
@@ -364,7 +390,7 @@ The full API reference, CSV column contract, retention knob, and scoping rules a
 
 ## Staff (superuser only)
 
-**Settings > Staff** (`/ui/settings/staff`) manages [platform staff](./platform-staff.md). It has two parts:
+**Profile > Staff** (`/ui/settings/staff`) manages [platform staff](./platform-staff.md). It has two parts:
 
 - **Platform roles** - every role with its description and permissions, with **Edit** and **Delete** actions, and a form to create or edit a role. The form lists the permissions grouped by the module that declares them, each with its description. A permission no loaded module declares any more is shown as "(no module declares it)": a role that holds it keeps it, but it cannot be added to another role.
 - **Staff users** - every tenant-less `staff` account with its enabled state and platform roles. **Edit roles** replaces a user's roles, **Disable** / **Enable** locks or unlocks the account (a disabled staff user's session stops on its next request), and **Create a staff user** takes a username, a password and the roles to give.

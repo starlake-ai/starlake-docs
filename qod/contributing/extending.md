@@ -67,7 +67,7 @@ Because providers are tried in order and the first acceptance wins, ordering in 
 
 ## Manager modules: platform permissions and console pages
 
-A manager module is a jar on the manager's classpath declaring `META-INF/services/ai.starlake.quack.spi.ManagerModule`. The manager loads it at boot, applies its Liquibase changelog, calls `start(ctx)`, and then reads its surfaces: `endpoints`, `publicPathPrefixes`, `staticMounts`, `mutationGates` and the three members below. A module that declares none of the three boots as before.
+A manager module is a jar on the manager's classpath declaring `META-INF/services/ai.starlake.quack.spi.ManagerModule`. The manager loads it at boot, applies its Liquibase changelog, calls `prepare(controlPlane, config)` (a no-op by default, see [Federated source types](#federated-source-types)), calls `start(ctx)`, and then reads its surfaces: `endpoints`, `publicPathPrefixes`, `staticMounts`, `mutationGates`, the three members below and its [console links](#console-links). A module that declares none of the three boots as before.
 
 ```scala
 final case class PlatformPermission(name: String, description: String)
@@ -78,6 +78,7 @@ trait ManagerModule:
   def permissions: List[PlatformPermission] = Nil   // what its routes check
   def staffPathPrefixes: Set[String] = Set.empty     // REST prefixes staff may reach
   def consolePages: List[ConsolePage] = Nil          // pages in the console's Platform section
+  def consoleLinks: List[ConsoleLink] = Nil          // sidebar links to its own pages
 ```
 
 Permissions are what [platform staff](../operating/platform-staff.md) roles bundle. A superuser holds every permission; a staff user holds the permissions of their platform roles; nobody else holds any.
@@ -90,6 +91,7 @@ Permissions are what [platform staff](../operating/platform-staff.md) roles bund
 - A permission is `<module name>.<rest>`, `<rest>` being segments of `a-z`, `0-9` and `_` joined by dots. It may not start with `platform.` (reserved for core) and is declared once across every module.
 - A staff path prefix lies under `/api/<module name>/` (not at it), made of segments over `[A-Za-z0-9._-]`, none empty, `.` or `..`.
 - A page `id` is `[a-z0-9-]+`, once per module; its `permission` is one the module declares; its `bundle` is an origin-relative path of such segments, strictly under one of the module's own `staticMounts` (a root mount, `/`, covers no bundle).
+- Every module's console links, with or without a platform surface: an `id` over `[a-z0-9-]+`, once per module, a non-blank `label`, and an `href` that is an origin-relative path of such segments (a trailing `/` allowed) at or under one of the module's own `staticMounts`, a root mount included.
 - Every module's `publicPathPrefixes`, with or without a platform surface, are absolute paths of such segments, and either `/api/<first>/<more>`, where `<first>` is neither a core segment nor another loaded module's name, or a path at or under one of the module's own non-root static mounts.
 
 Paths are compared on whole segments, as the REST guard reads them.
@@ -172,6 +174,26 @@ Styling: the CSS custom properties of the console's `ui/src/styles.css` are the 
 
 A bundle that fails to import, exports no `qodConsoleContract` or another value ("this page needs console contract N"), exports no `mount` function, throws in `mount` or resolves to something other than an unmount function is shown as an error panel naming the module, inside the console's layout; the rest of the console keeps working.
 
+### Console links
+
+A module can add links to the console's sidebar that show its own pages, such as a tenant portal:
+
+```scala
+enum ConsoleLinkAudience:
+  case Tenant    // a tenant's admins and its other users
+  case Staff     // platform staff and superusers
+  case Everyone  // every signed-in user
+
+final case class ConsoleLink(id: String, label: String, href: String, audience: ConsoleLinkAudience)
+
+override def consoleLinks =
+  List(ConsoleLink("portal", "Billing portal", "/portal/", ConsoleLinkAudience.Tenant))
+```
+
+The console lists the links meant for the signed-in user at the top of its sidebar, in every layout, and opens each in a panel at `/ui/link/<module>/<id>` that frames the `href` in the content area, the sidebar kept; a link the user may not see redirects to their landing page. The page is same-origin, so the session cookie rides with its requests, and it **must allow framing**: no `X-Frame-Options` or `frame-ancestors` on the module's mount.
+
+The links reach the console through `GET /api/config/client` (`consoleLinks`, each `{module, id, label, href, audience}`, the audience spelled `tenant`, `staff` or `everyone`), which needs no credential, so anyone can read them: never put a secret in a link, and have the page behind it check its own access. A link is navigation only; unlike a [console page](#console-page-contract-1) it names no permission.
+
 ## Connector extension points
 
 A data connector built outside this repository has two halves: a DuckDB extension linked into `qod-node`, which speaks the connector's remote protocol, and a manager module, which declares the federated source type tenants create and how its `ATTACH` is rendered. Core keeps row and column policy enforcement and knows nothing of the connector; the seams below let the connector honor the same policies.
@@ -240,6 +262,14 @@ trait FederatedSourceProvider:
   def errors(source: FederatedSource, reserved: Set[String]): List[String]  // empty: may be stored
   def normalizedConfig(raw: String): Either[String, String]  // for equality, key order and spacing ignored
   def renderTemplate(source: FederatedSource, reserved: Set[String]): Either[List[String], String]
+
+  // Tenant-aware forms; core always calls these, and each defaults to the method above.
+  def errors(source: FederatedSource, tenant: String, reserved: Set[String]): List[String]
+  def renderTemplate(source: FederatedSource, tenant: String, reserved: Set[String]): Either[List[String], String]
+
+  def editor: Option[SourceEditor] = None          // its console editor, below
+  def editsHeldSources: Boolean = false            // opt-in to tenant-admin edits of a source holding secrets
+  def connectionOf(raw: String): Option[String] = None  // what the source's secrets are bound to
 ```
 
 `wire` is lowercase `[a-z0-9_]+`, at most 32 characters, distinct from the built-in types (`sql`, `iceberg_rest`, `postgres`, `mysql`) and from every other provider's; otherwise the boot is refused (`module source types refused: ...`). `extensionName` is informational: core neither loads nor checks it. `reserved` holds the aliases the source may not take (the database's own catalog alias and its other sources'). Every method is pure and total.
@@ -253,6 +283,37 @@ What the provider must do, since core cannot do it for it:
 - **Quote what it renders.** The rendered SQL may contain `{{alias}}` and `{{secret.NAME}}`; core substitutes both, the provider never does. Core quotes only the secret values it substitutes, so the provider quotes and escapes (doubling every `'`) every `pluginConfig` value it renders: tenant admins control that config, and the node's init SQL runs with full privileges. A rendered `{{secret.NAME}}` outside a single-quoted literal leaves the source out of the node's setup (`PluginSecretUnquoted`, logged as a WARN), with no plain-token fallback as for `sql` sources; the database's other sources still attach.
 
 A stored plugin source whose provider is not loaded (the module is absent at boot) is left out of the node's setup with a `SourceProviderMissing` WARN; its siblings are unaffected.
+
+#### Rules that depend on the tenant
+
+`tenant` in the tenant-aware `errors` and `renderTemplate` is the id of the source's tenant; a provider whose rules or rendered SQL differ per tenant overrides those two, and the others keep the defaults. A module source on a database with no tenant fails its render. Since pool restore renders every database's sources before any module starts, a provider that reads stored state to render (per-tenant settings, say) loads it in `ManagerModule.prepare(controlPlane, config)`: it runs for every module after the module changelogs are applied and before the pools are restored, with the control-plane `DataSource` and the manager's configuration. A failing `prepare` stops the boot, naming the module.
+
+#### Console editor
+
+A provider may name a console editor for its type, `override def editor = Some(SourceEditor(label, bundle))`: an ES module under one of the module's own `staticMounts`, checked at boot like a console page's bundle, that exports `qodSourceEditorContract = 1` and `mount(el, ctx)`. The federation form's type picker lists module types after the built-in ones, and the editor replaces only the type's own fields: core keeps the alias, description, list, delete and secrets panel. `ctx` carries the tenant and database, the user, the stored `source` (null when creating, its `pluginConfig` holding placeholders, never values), `readOnly`, `heldSecrets` (the names of the source's stored secrets), `save(pluginConfig, secrets, options?)` and `cancel()`. `save` stores the source and then each secret, never leaving an enabled source without the secrets it names, and resolves to `{ok: true}` or `{ok: false, errors}`; core does not show a failed save's errors, so the editor does. Every module source is saved read-only.
+
+While an editor is mounted, the form shows no actions of its own and states above the editor that the source is always saved read-only: the editor's own **Cancel** and **Save** (calling `ctx.cancel()` and `ctx.save(...)`) end the form, and its Save also saves the alias and description. The editor is mounted inside core's `<form>`, so it nests no `<form>` and gives every button `type="button"`. An editor that fails to load shows its error with a Cancel; a type without an editor, the built-in types and the loading state keep the form's Cancel.
+
+#### Editing a source that holds secrets
+
+By default only a superuser changes the config of a source holding secrets, or makes a read-only one writable. A provider opts its type out of that rule by overriding both `editsHeldSources = true` and `connectionOf(raw)`, which names what the source's secrets are bound to (an endpoint and the secret name the config uses, for example) for a config that parses, and None otherwise. Answer a constant for `editsHeldSources` and keep `connectionOf` pure. For a source of such a type whose secrets are all held as values:
+
+- a write whose config names the same connection keeps the secrets and is open to anyone who may write the source, a tenant admin included;
+- a write naming another connection is refused `409 connection_change_requires_disabled` for every caller, superusers included, unless it saves the source disabled, which deletes every secret of the source in the same transaction (audited `federation.source.upsert` with detail `cleared`, a count of secrets).
+
+A held `externalRef` secret, a config `connectionOf` cannot name, and every built-in type keep the superuser-only rule, and a read-only source stays read-only for a non-superuser. `GET /api/federated-source-types` reports the flag as `editsHeldSources`. The console opens such a source's editor editable for a tenant admin, hands it `ctx.heldSecrets`, and takes `ctx.save(pluginConfig, secrets, {connectionChanged: true})`, which saves the source disabled, writes the secrets typed again, then saves it as asked; with no secret handed, it saves nothing. Whoever edits such a source may point it at anything the stored secret reaches on the same connection, so put in the identity everything a secret is bound to.
+
+#### Reading a module's own sources
+
+`ManagerContext.ownSources` (stable SPI) reads the stored sources of the module's own types from its routes:
+
+```scala
+trait OwnSources:
+  def source(tenantDbId: String, alias: String): Option[FederatedSource]
+  def secretValue(tenantDbId: String, alias: String, name: String): Option[String]
+```
+
+`source` answers a stored source whose type is one of the module's provider wires (None for another type or an unknown alias); `secretValue` answers that source's secret when it is held as a value (None for an `externalRef` secret or a missing one). Both read the control-plane database, so call them inside `IO.blocking`, after the route has authorized its caller for the tenant (`TenantScopeCheck.reject(apiKey, tenant)(ctx.scopeOf)`, the check core's own source create makes). Take the endpoint from the stored config, never from the request, send the value only to that endpoint, and never log it. The member is required: a module's own tests that construct a `ManagerContext` pass an `OwnSources` stub, an always-empty one or their own.
 
 ## Tests
 

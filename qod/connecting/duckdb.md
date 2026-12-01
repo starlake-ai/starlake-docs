@@ -44,7 +44,8 @@ the same parameters a FlightSQL JDBC URL takes after `?`, percent-encoded:
 
 `tenant` accepts the display name or the surrogate id (`t-<8 hex>`), like the Flight header.
 A password containing `&`, `=` or `%` is percent-encoded. Personal access tokens are not
-accepted on this wire (the same rule as FlightSQL); use a user and password or an OIDC bearer.
+accepted on this wire, unlike FlightSQL: a `token` or a `password` that starts with `qod_pat_` is
+always read as a personal access token, and refused; use a user and password or an OIDC bearer.
 
 The token can be passed three ways, all DuckDB-native:
 

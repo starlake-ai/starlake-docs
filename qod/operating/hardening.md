@@ -94,7 +94,7 @@ A tenant user, `*.*.* ALL` included, reads or writes a file by path only through
 a file reader or `COPY`, and only under:
 
 - an `s3://` scope the user registered S3 keys of their own for (`qod profile s3
-  add <scope> --access-key-id ... --secret-stdin`, or the profile page). The node
+  add <scope> --access-key-id ... --secret-stdin`, or **Profile > S3 credentials** in the console). The node
   signs that user's requests with those keys only, as secrets of that user's own
   connection. An endpoint other than AWS must be listed in
   `QOD_USER_S3_ALLOWED_ENDPOINTS` (empty, the default, means AWS only). A tenant
@@ -108,7 +108,9 @@ a file reader or `COPY`, and only under:
 A database's data folder, any tenant's, is never reachable by its path, and any
 other scheme (`http(s)`, `gs`, `az`, `r2`) is refused. A file named in a table
 position (`FROM 'x.parquet'`) is "table not found" for a tenant user: use the
-reader function.
+reader function. For every principal, superusers included, a remote URL whose path
+holds a `.` or `..` segment is refused (`QoD: a remote path may not hold a '.' or
+'..' segment`).
 
 **Keep tenant folders free of symbolic links**, including those an upload
 preserves (`rsync -a`, some SFTP clients). The node resolves a path's deepest
@@ -352,7 +354,7 @@ deployments.
 A superuser sees how a deployment stands against the "Secure in production" checklist that ends
 each operating page:
 
-- in the console, under **Settings > Security audit**;
+- in the console, under **Profile > Security audit**;
 - with `qod admin security-audit`: `--json` lists every check, and `--fail-on warn,error` makes a
   warning or an error fail the command too, for a CI gate. A critical finding always exits 3.
 

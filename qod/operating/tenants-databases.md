@@ -80,7 +80,7 @@ A tenant user reads or writes a file by path only through a file reader (`read_p
   qod tenant location remove acme <id from list>
   ```
 
-  Refusals: `400 invalid_location` (an `s3://` location, a relative path, an empty, `.` or `..` segment, `%`, a glob character or a backslash), `400 outside_tenant_files_root`, `400 tenant_files_root_unset`, `409 location_exists`. REST: `POST /api/tenant/location/{list,add,remove}`; the admin UI lists them on the tenant's **Access Control** page.
+  Refusals: `400 invalid_location` (an `s3://` location, a relative path, an empty, `.` or `..` segment, `%`, a glob character or a backslash), `400 outside_tenant_files_root`, `400 tenant_files_root_unset`, `409 location_exists`. REST: `POST /api/tenant/location/{list,add,remove}`; the admin UI lists them on the tenant's **Authorization** page.
 - **`s3://` scopes the user holds keys for.** S3 is per user, never per tenant: each user registers keys of their own for a bucket or a prefix, and the node signs that user's requests with them only. A tenant admin lists and removes their users' keys (`qod user s3 list|remove`, the user's row in the admin UI) but never adds one.
 
   ```bash

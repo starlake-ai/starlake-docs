@@ -28,6 +28,11 @@ tenant; there is no cross-tenant addressing, superusers included.
 The one exception is [`UNDROP TABLE`](#recover-a-dropped-table): any signed-in
 user may run it, and it runs as them.
 
+A connection opened with a [personal access token](../connecting/authenticating.md#personal-access-token)
+never uses this dialect, `UNDROP TABLE` included: a token, a tenant admin's
+included, cannot manage users, roles or grants over SQL. Connect with a
+password or an identity-provider token to run these statements.
+
 The whole dialect sits behind `QOD_SQL_ADMIN_ENABLED` (default `true`). With
 the flag off, these statements are rejected exactly as they were before the
 feature existed. Admin SQL is available on the FlightSQL edge and the
@@ -221,8 +226,8 @@ table's name is reused by a live table or view, only a superuser can recover
 it, through `qod catalog undrop` (which also takes `--from-snapshot`). A personal access token's databases, pools and verb
 ceiling apply to every undrop route, so a read-only token cannot recover.
 
-Regular users have the same recovery outside SQL: the profile page's
-**Recover a dropped table** card, `qod profile recoverable` /
+Regular users have the same recovery outside SQL: the console's
+**Profile > Recover tables** page, `qod profile recoverable` /
 `qod profile undrop`, and the MCP tools `list_recoverable` / `undrop_table`
 with their own PAT. See [Profile page](../operating/admin-ui.md#profile-page-regular-users).
 

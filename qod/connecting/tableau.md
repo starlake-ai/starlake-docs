@@ -18,7 +18,7 @@ This page covers installing the driver, connecting, and the one macOS/Linux gotc
 
 - **Tableau Desktop** (2021.x or later ships the "Other Databases (JDBC)" connector).
 - A JRE-compatible **Apache Arrow Flight SQL JDBC driver** jar. Tableau bundles its own Java runtime (Java 17), so you only need the driver jar, not a separate JDK.
-- Quack credentials: a username/password, or a bearer JWT via the driver's token option.
+- Quack credentials: a username/password, or a bearer JWT or a tenant user's personal access token (`qod_pat_...`) via the driver's `token` option.
 
 ## Install the driver
 

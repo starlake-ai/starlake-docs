@@ -3,10 +3,10 @@ id: starflow
 title: Run Starflow with QoD
 sidebar_label: Starflow
 description: "Run Starflow next to QoD on any deployment: a native install, a single Docker container, a fleet or Kubernetes. What the pairing needs, and the steps for each setup."
-keywords: ["starflow", "starlake", "workbench", "sso", "qod start --with-starflow", "docker", "kubernetes", "fleet"]
+keywords: ["starflow", "starlake", "sso", "qod start --with-starflow", "docker", "kubernetes", "fleet"]
 ---
 
-[Starflow](/starflow/overview) (the Starlake API and UI) runs beside the QoD manager and is paired with it. The admin UI's [Workbench](./admin-ui.md#workbench) entry opens Starflow already signed in, and Starflow queries the gateway as the signed-in QoD user, with that user's own grants.
+[Starflow](/starflow/overview) (the Starlake API and UI) runs beside the QoD manager and is paired with it: Starflow queries the gateway as the signed-in QoD user, with that user's own grants. Open Starflow at its own URL (`SL_URL`); the admin console has no link to it since 0.16.0.
 
 Starflow talks to the manager only, over its REST port and its FlightSQL edge. Where the nodes run makes no difference, so the pairing is the same on every setup. Only the way you start Starflow changes.
 
@@ -36,7 +36,7 @@ Whoever holds this secret can sign a QoD session, so protect it like an administ
 
 | Variable | Value |
 |---|---|
-| `SL_ENABLED` | `true`. Turns on the Workbench entry and the SSO endpoints |
+| `SL_ENABLED` | `true`. Turns on the SSO endpoints |
 | `SL_URL` | Starflow's browser-facing URL. `SL_ENABLED` has no effect while this is empty |
 | `QOD_SESSION_JWT_SECRET` | The shared secret |
 | `JWT_SECRET_KEY` | The shared secret again. It turns on the edge's bearer provider, which verifies the session Starflow presents |
@@ -249,12 +249,12 @@ With `networkPolicy.enabled`, a non-empty `networkPolicy.ingressFrom` must also 
 ## Check the pairing
 
 1. `curl <SL_URL>/api/v1/health` answers.
-2. The admin UI shows a **Workbench** entry, and it opens Starflow signed in.
+2. Starflow opens at `SL_URL`.
 3. Create a project on a QoD connection, signed in as a tenant admin. A superuser cannot create a QoD project in Starflow.
 
 | Symptom | Check |
 |---|---|
-| No Workbench entry | `SL_ENABLED` and `SL_URL` on the manager, then restart it |
+| Starflow's sign-in through QoD fails | `SL_ENABLED` and `SL_URL` on the manager, then restart it |
 | Sign-in or Starflow's calls to the manager fail | The manager's `QOD_SESSION_JWT_SECRET` and `JWT_SECRET_KEY` and Starflow's `JWT_SECRET_KEY` must be the same value |
 | It worked until a restart | The shared secret was regenerated: pin it on both sides |
 | Starflow cannot reach QoD | `QOD_URL` and `QOD_FLIGHT_URL` must work from where Starflow runs, with `https://` when the edge's TLS is on |

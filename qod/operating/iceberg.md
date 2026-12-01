@@ -277,6 +277,9 @@ SQL, and DuckDB's autoloading loads it when `iceberg` asks for it. A node that c
 `avro` (no access to the extension repository, say) fails every `LOAD iceberg`, its sources' and
 an `initSql`'s alike. A database's or pool's `initSql` that loads `iceberg` can load `avro` itself
 first: `INSTALL avro; LOAD avro;` are on the [tenant initSql allowlist](./tenants-databases.md#init-sql-trust).
+The Kubernetes node image and the `starlakeai/quack-on-demand` image pre-install `iceberg` and
+`avro`, so their nodes need no access to the extension repository, read-only root filesystem
+included.
 
 ## Read-only
 

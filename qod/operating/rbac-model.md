@@ -176,6 +176,8 @@ DuckDB's other built-in listing views are refused to every non-superuser, howeve
 
 A tenant user reads or writes a file by path only through a file reader or `COPY`, and only under an S3 scope they registered keys of their own for, or a local folder their tenant authorized; never a database data folder. A `COPY t FROM` is a write to `t`, a `COPY ... TO` reads what its query reads. A location computed from constants (`read_csv('s3://b/in/' || strftime(today(), '%Y%m%d') || '.csv')`) is evaluated by the node as the user and judged as the literal it yields. See [Hardening](./hardening.md#files-and-s3).
 
+Every principal, superusers included, is refused a remote path (`s3://`, `s3a://`, `s3n://`, `r2://`, `gs://`, `gcs://`, `az://`, `azure://`, `abfs://`, `abfss://`, `http://`, `https://`) whose path holds a `.` or `..` segment, for a read, a write, a listing or a glob, whether the statement names it or a catalog lists it: `QoD: a remote path may not hold a '.' or '..' segment`. Both `/` and `\` separate segments, and `%2e` reads as `.`. Write such paths without those segments.
+
 ### Earlier snapshots and the change feed
 
 A DuckLake table read at an earlier snapshot (`AT (VERSION => n)`, `AT (TIMESTAMP => ...)`) or through DuckLake's change feed is judged by the table's DuckLake id: as the table that id names now, under its current name and columns, whatever name the statement wrote. That covers time travel, the data diff, branch change counts, the restore dry run and undrop.
@@ -184,6 +186,8 @@ A DuckLake table read at an earlier snapshot (`AT (VERSION => n)`, `AT (TIMESTAM
 - **Replaced since** (`CREATE OR REPLACE`, a QoD restore): the same table, so its history is judged on the current name's grant.
 - **Dropped since:** judged as a read of its last live name, allowed while no live table or view holds that name and the grant covers it. Once the name is reused, only a superuser reads it.
 - **Users with column or row policies** read a table at a snapshot only when its name has always named that same table, with the same column names, in every snapshot the catalog holds, and never named a view. The policies match today's names while a snapshot read binds its own, so only then are the masks and row filters sure to hit the right table and columns. A table renamed, dropped or recreated since, or with a column renamed or dropped, is refused on every door until those snapshots expire: `<table>, or one of its columns, was renamed, dropped or recreated in the history the catalog holds; under a column or row policy it cannot be read with time travel`. The change feed stays refused to them (below).
+
+QoD does not support nested schemas. A statement on an entry of one is refused to every principal (`QoD: statement uses a nested schema, which QoD does not support`), and so is a read of a nested schema's table at an earlier snapshot or through the change feed, and a `DROP SCHEMA` of a schema that holds nested schemas. No statement sent through QoD creates one; one made by another DuckDB client writing to the catalog can only be removed by such a client.
 
 A `TIMESTAMP` is resolved in the client's `TimeZone`. A dropped table read `AT (TIMESTAMP => ...)` can be refused when the node cannot pin the timestamp to the same snapshot DuckLake reads (sub-microsecond rounding, a session `TimeZone` it cannot apply): read it `AT (VERSION => n)` instead, which is never affected.
 
