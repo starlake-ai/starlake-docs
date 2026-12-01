@@ -55,6 +55,16 @@ Pick the row that matches how the edge is configured. `tenant` / `pool` are requ
 
 Set `user` / `password` in the URL (above). With Basic auth the edge BCrypt-verifies the local user; with an OIDC provider wired for *Direct access grants*, the edge exchanges them for a token (ROPC). No browser needed.
 
+### Personal access token
+
+A tenant user can connect with one of their personal access tokens instead of a password. Create one on the console's **Profile > Access tokens** page (or with `qod auth pat create`); once it is created, the page's **DBeaver / JDBC** tab shows the finished URL with the token and a pool filled in. Paste it as the connection URL and leave `user` / `password` empty:
+
+```
+jdbc:arrow-flight-sql://localhost:31338?useEncryption=true&disableCertificateVerification=true&tenant=acme&pool=bi&token=qod_pat_...
+```
+
+If DBeaver asks for credentials, give the user name `token` and the token as the password. A superuser's token is refused on FlightSQL, and so is a token restricted to MCP tools, a row cap or a statement timeout; see [Personal access token](./authenticating.md#personal-access-token).
+
 ### OAuth bearer token (browser login)
 
 When the edge is wired to an OIDC provider (Keycloak / Azure AD / Google) and you want interactive SSO / MFA, the Arrow Flight SQL JDBC driver cannot run the browser flow in-process. The [QoD JDBC driver](./jdbc-driver.md) can (`authenticator=externalbrowser`). With the Arrow driver, the manager serves a browser **token page**:
@@ -77,6 +87,7 @@ The page mints an **id token** whose `aud` is the edge's own client id, which is
 | `UNAUTHENTICATED: 'tenant' header required` / `'pool' header required` | The edge applies no defaults. Add `tenant=...` and `pool=...` to the URL. |
 | `pool '<x>' not found in tenant '<y>'` | The bearer was accepted; the named pool does not exist in that tenant. Check the pool name and that you addressed the right tenant. |
 | TLS / certificate handshake failure | Edge TLS is on. Keep `useEncryption=true`; add `disableCertificateVerification=true` until a CA-signed cert is installed. |
+| `invalid, revoked or expired token` | The `qod_pat_...` credential is not a live token: it was revoked or has expired, or its owner is disabled. Create a new one. |
 | Bearer rejected as wrong audience | Present the **id token** from the token page, not an access token. The page already returns the right one. |
 
 For the server-side auth model (realms, provider chain, audience derivation) see [Authenticating](/qod/connecting/authenticating) and [Authentication providers](/qod/operating/auth-providers).

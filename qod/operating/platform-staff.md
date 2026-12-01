@@ -75,7 +75,7 @@ qod platform staff list
 - Changing a superuser (`admin`) to `staff` is a demotion: the `last_superuser` guard applies. A `user/create` naming an existing superuser with another kind is refused with `409 name_taken` and writes nothing; demote it with `user/update`.
 - `GET /api/platform/staff/list` (`qod platform staff list`) answers `{users: [...]}`, every staff user with its `platformRoles`.
 
-In the console, **Settings > Staff** does the same: see [Staff page](./admin-ui.md#staff-superuser-only).
+In the console, **Profile > Staff** does the same: see [Staff page](./admin-ui.md#staff-superuser-only).
 
 ## Signing in
 
@@ -91,12 +91,12 @@ A staff user signs in through the system login: the bare `/ui/` with the tenant 
 A staff session or personal access token gets its own allowlist on the REST API, and `403 admin_required` everywhere else:
 
 - `GET /api/auth/whoami`, `POST /api/auth/logout` and its own personal access tokens (`/api/auth/pat/create`, `list`, `revoke`, `delete`, `tools`).
-- `GET /api/console/pages`, the [module pages](./admin-ui.md#platform-section-and-module-pages) its permissions allow.
+- `GET /api/console/pages`, the [module pages](./admin-ui.md#platform-section-and-module-pages) its permissions allow. The console also shows the [module links](./admin-ui.md#module-links) meant for staff, and Profile's **Account**, **Change password** and **Access tokens** sections.
 - The path prefixes loaded modules declare for staff, each under `/api/<module name>/`. The module's routes there check the permission themselves.
 
 The profile routes of regular users (usage, statements, pools, S3 credentials, undrop) and the Starlake SSO ticket stay closed, and so do every tenant, pool, node, user and branch route of core. Paths are matched on whole path segments, so an encoded `/` inside a segment cannot reach another route.
 
-**No data plane.** Every door to data binds a tenant-less account only when its kind is `admin`, so a staff user is refused as an unknown user on FlightSQL, the native Quack front door (`:9494`) and the admin REST SQL routes. `/mcp` refuses a personal access token whose tenant-less owner is not `admin` (`401`), and the [REST data edge](../connecting/rest-data-edge.md) refuses every tenant-less token.
+**No data plane.** Every door to data binds a tenant-less account only when its kind is `admin`, so a staff user is refused as an unknown user on FlightSQL, the native Quack front door (`:9494`) and the admin REST SQL routes, and FlightSQL refuses a staff member's personal access token as it does a superuser's. `/mcp` refuses a personal access token whose tenant-less owner is not `admin` (`401`), and the [REST data edge](../connecting/rest-data-edge.md) refuses every tenant-less token.
 
 **Revocation is immediate.** A staff session is checked against its user row on every request, and its permissions are read from that row, never copied into the session JWT. Disabling or deleting the user, changing its kind, or changing its roles or a role's permissions takes effect on the next request, although the JWT is still valid. On another HA replica it takes effect once that replica has seen the change, through its NOTIFY or its periodic snapshot refresh.
 

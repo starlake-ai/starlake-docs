@@ -149,6 +149,7 @@ The first heartbeat is the join. The server appears in `qod fleet servers` a few
 | `--node-port` | env `QOD_FLEET_NODE_PORT`, else `21900` | Port the node listens on. |
 | `--qod-node-bin` | env `QOD_NODE_BIN`, else the one qod bundles, installed in the qod cache | `qod-node` executable the node runs. It must speak the manager's node protocol. |
 | `--spawn-script` | env `QOD_SPAWN_SCRIPT`, else the one qod bundles, copied into the qod cache | A pre-installed `spawn-quack-node.sh` the node starts through. |
+| `--label` | env `QOD_FLEET_LABELS` (comma-separated), used only when no `--label` is given | A server label `key=value`, repeatable. A [cohort](#place-nodes-with-server-labels)'s `nodeSelector` places nodes on servers carrying its labels. |
 | `--spill-dir` | env `QOD_FLEET_SPILL_DIR`, else none | This server's own spill directory. At start, the join process removes the spill folders a node of an earlier run left there. Only for a directory no other server shares. |
 | `--state-dir` | the qod cache | Where the node pidfile and the last heartbeat record (`heartbeat.json`) live. |
 | `--insecure` | off | Accept a plain `http://` manager URL. |
@@ -339,6 +340,7 @@ docker run -d --name qod-worker --restart unless-stopped --stop-timeout 70 \
 | `QOD_FLEET_NODE_PORT` | no (`21900`) | The node port, published with the same number on both sides. |
 | `QOD_FLEET_INSECURE` | no | `true` accepts a plain `http://` manager URL. Same caveat as `--insecure`. |
 | `QOD_FLEET_SPILL_DIR` | no | The server's own spill directory (`/duckdb-tmp`), swept at start. See **Spill** below. |
+| `QOD_FLEET_LABELS` | no | The server's labels, `key=value,key2=value2`. See [Place nodes with server labels](#place-nodes-with-server-labels). |
 
 No storage keys: the manager sends them in each assignment, and the worker ignores any `QOD_S3_*`, `QOD_AZURE_*` or `QOD_GCS_*` it is given, with a WARN (see [Object-store keys come from the manager](#object-store-keys-come-from-the-manager)).
 
@@ -381,7 +383,7 @@ When a pool needs a node (create, scale up, a respawn), the manager claims one s
 - not already running a node,
 - large enough: its reported RAM is at least the pool's `--memory`, when the pool sets one. A server that reports no capacity always fits.
 
-Servers are claimed oldest-joined first. The claim is atomic, so two managers under HA never hand out the same server. The manager then waits for that server to report the node running (up to `startupTimeoutSec`) before routing to it.
+Among the servers that qualify, a node of a [cohort](#place-nodes-with-server-labels) takes only one whose labels contain the cohort's `nodeSelector`. Every claim prefers the server with the fewest labels it did not ask for, then the oldest-joined. The claim is atomic, so two managers under HA never hand out the same server. The manager then waits for that server to report the node running (up to `startupTimeoutSec`) before routing to it.
 
 **Pools accept more nodes than there are servers.** `qod pool create --size 3` on a fleet of one server succeeds: one node starts, and the other two slots stay **pending** until servers join. The manager fills pending slots on its reconcile loop, so a new server picks up work within one `reconcileIntervalSec` (30 s by default).
 
@@ -392,13 +394,39 @@ qod --json pool list | jq '.pools[] | {tenant, pool, nodes: (.nodes | length), p
 | Field | Meaning |
 |---|---|
 | `pending` | Slots the pool's distribution wants that no node fills yet. `0` on every other runtime. |
-| `pendingReason` | Why the last placement attempt left them pending: `none_free` (no reachable, schedulable, idle server) or `none_fits` (idle servers exist, but none has enough RAM for the pool's `--memory`). |
+| `pendingReason` | Why the last placement attempt left them pending: `none_match` (no free server carries the labels the cohort asks for), `none_fits` (idle servers exist, but none has enough RAM for the pool's `--memory`) or `none_free` (no reachable, schedulable, idle server). A pool whose slots miss for different reasons shows the first of these. |
 
 Two things to know when reading these fields under HA: `pendingReason` is kept by the replica that attempted the placement, so another replica may show `pending > 0` with no reason. And a node kept on a dead server (see below) is a node, not a pending slot.
 
 Each node in `pool list` also carries `serverName` (the server hosting it) and `serverState` (`reachable`, `unreachable` or `dead`).
 
-Placement by label (pinning a pool to a class of servers) is not available yet; any qualifying server can receive any pool.
+### Place nodes with server labels
+
+A server declares labels when its join process starts, and a pool's [cohorts](pools-cohorts.md#cohorts-and-placement) pin its nodes to servers carrying them, for example the write nodes on servers with fast local disks:
+
+```bash
+qod fleet join --manager https://mgr.internal --label disktype=ssd --label tier=db
+# or, when no --label is given:
+QOD_FLEET_LABELS=disktype=ssd,tier=db qod fleet join --manager https://mgr.internal
+```
+
+- **The rules are Kubernetes' label rules**: a key is a name of at most 63 characters (letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit), optionally behind a DNS subdomain prefix and `/`; a value is empty or follows the name rule. At most 64 labels per server. An invalid set makes `qod fleet join` exit with code 2 at start, and the manager refuses it with `400 invalid_labels`.
+- **Matching is exact and case-sensitive.** A cohort's new nodes go only on servers whose labels contain every pair of its `nodeSelector`. Its tolerations mean nothing on a fleet and are ignored, with one WARN per pool.
+- **Plain servers are preferred, not reserved.** A pool without cohorts, and maintenance and merge nodes, take the server with the fewest labels they did not ask for, so they use a labeled server only when no plainer one is free.
+- **No free server with the labels leaves the slot pending** with reason `none_match`. Its `pendingDetail` names the labels, lists the free servers with theirs, and gives the `qod fleet join --label ...` to run. A selector no server could ever carry (it breaks the label rules) is named there too: change the cohort.
+- **Labels are read when `qod fleet join` starts.** Changing them means restarting the join process, which restarts the node the server runs, and the node may come back on another server. Drain first, then restart the join with the new labels, then undrain; the new labels apply to later claims:
+
+  ```bash
+  qod fleet drain srv-07
+  # restart qod fleet join on srv-07 with the new --label flags
+  qod fleet undrain srv-07
+  ```
+
+- **Labels steer placement; they are not isolation.** Any holder of the join token declares its own labels, so a labeled server proves nothing about the machine. Use [join approval](#join-approval) to decide which machines take nodes at all.
+
+`qod fleet servers` shows each server's `labels`, and the Servers page has a Labels column.
+
+**Upgrading from a release before 0.15.2.** Earlier managers ignored a fleet pool's cohorts. From 0.15.2 on, a cohort's new nodes go only on servers carrying its labels, so a cohort node that restarts or is refilled while no free server carries them goes pending with `none_match`. Running nodes are not moved. Start each server with its `--label` flags (or `QOD_FLEET_LABELS`) before upgrading the manager.
 
 ## When a server goes down
 
@@ -439,6 +467,7 @@ qod fleet remove srv-07     # forget it (drain an approved server and stop the j
 | `assignedNodeId`, `tenant`, `tenantDb`, `pool` | The node this server runs and its pool; empty while idle. |
 | `nodeState`, `nodeError` | Server-reported node state (`none`, `starting`, `running`, `failed`, `stopped`, or `stale` while the join process catches up with a new assignment) and its last error. |
 | `cpus`, `memoryBytes` | Capacity the join process reported. |
+| `labels` | The labels the join process declared at start. |
 | `qodVersion`, `duckdbVersion` | What the server runs. |
 | `joinedAt`, `lastHeartbeatAt` | First and latest heartbeat. |
 | `approval` | `approved`, or `pending` while the server waits for `qod fleet approve`. |

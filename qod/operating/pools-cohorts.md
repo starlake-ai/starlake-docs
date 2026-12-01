@@ -88,7 +88,7 @@ On the [fleet runtime](/qod/operating/deploy-fleet) a pool can ask for more node
 | Field | Meaning |
 |---|---|
 | `pending` | Slots the role distribution wants that no node fills yet (`0` on the local and Kubernetes runtimes). |
-| `pendingReason` | `none_free` (no reachable, schedulable, idle server) or `none_fits` (idle servers exist, none reports enough RAM for the pool's `memory`). |
+| `pendingReason` | `none_match` (no free server carries the labels a [cohort](#cohorts-and-placement)'s `nodeSelector` asks for), `none_fits` (idle servers exist, none reports enough RAM for the pool's `memory`) or `none_free` (no reachable, schedulable, idle server). When slots miss for different reasons, the pool shows the first of these. |
 
 Each fleet node also carries `serverName` and `serverState` (`reachable` / `unreachable` / `dead`).
 
@@ -141,11 +141,11 @@ If that folder cannot be created, the node uses a `tmp` folder in its private di
 
 Either setting takes effect when a node starts. Tenant users cannot change the path from a session, and with [local files off](./hardening.md#local-files-off) nobody can, superusers included; spills keep working. Watch `node_duckdb_spill_bytes` and `node_duckdb_spill_files` ([metrics](../reference/metrics.md)): sustained spilling means `memory_limit` is too small for the workload.
 
-## Cohorts and Kubernetes placement
+## Cohorts and placement
 
-By default the supervisor schedules every node in a pool with no placement constraint. On the Kubernetes backend you can instead split a pool into cohorts, each pinned to a class of nodes with a `nodeSelector` and tolerations. This is how you keep, for example, the write nodes on memory-optimized hardware and the read nodes on cheaper general-purpose nodes.
+By default the supervisor schedules every node in a pool with no placement constraint. On the Kubernetes and fleet backends you can instead split a pool into cohorts, each pinned to a class of machines with a `nodeSelector` (and, on Kubernetes, tolerations). This is how you keep, for example, the write nodes on memory-optimized hardware and the read nodes on cheaper general-purpose nodes.
 
-A cohort carries a `placement` (Kubernetes `nodeSelector` plus `tolerations`) and its own `distribution`. `qod pool create` does not yet expose a `--cohorts` flag, so set cohorts through the manifest: `qod manifest export --out manifest.yaml`, add or edit the `cohorts` list under the target pool, then `qod manifest import manifest.yaml`. Because nested collections (a tenant's `pools`, in this case) are replaced wholesale on import, always edit a full export - re-importing a hand-written fragment with only one pool would delete the tenant's other pools. See [Manage by manifest](/qod/administration/manage-by-manifest).
+A cohort carries a `placement` (Kubernetes `nodeSelector` plus `tolerations`) and its own `distribution`. `qod pool create` does not yet expose a `--cohorts` flag, so set cohorts through the manifest: `qod manifest export --out manifest.yaml`, add or edit the `cohorts` list under the target pool, then `qod manifest import manifest.yaml`. Because nested collections (a tenant's `pools`, in this case) are replaced wholesale on import, always edit a full export - re-importing a hand-written fragment with only one pool would delete the tenant's other pools. See [Manage by manifest](../administration/manage-by-manifest.md).
 
 ```yaml
 tenants:
@@ -172,7 +172,11 @@ Two validation rules apply when `cohorts` is non-empty:
 
 Each toleration is `{key, operator, value, effect}`, matching the Kubernetes pod toleration fields.
 
-Cohorts are ignored on the local (non-Kubernetes) backend, where all nodes are child processes of the manager and there is nothing to place them on. The admin UI hides the per-pool placement controls unless the runtime backend reports that placement is supported. For the Kubernetes backend itself, see [Kubernetes deployment](/qod/operating/deploy-kubernetes).
+A node slot's cohort is its position in the pool's creation layout (its index modulo the layout size), so a node that is refilled or restarted keeps its cohort's placement.
+
+On the fleet backend a cohort's `nodeSelector` matches the labels each server declares with `qod fleet join --label key=value`: a cohort's new nodes go only on servers whose labels contain the whole selector (exact, case-sensitive). When no free server carries them, the slot stays pending with reason `none_match`. Tolerations mean nothing on a fleet and are ignored, with one WARN per pool. See [Place nodes with server labels](./deploy-fleet.md#place-nodes-with-server-labels).
+
+Cohorts are ignored on the local backend, where all nodes are child processes of the manager and there is nothing to place them on. The admin UI hides the per-pool placement controls unless the runtime backend reports that placement is supported. For the Kubernetes backend itself, see [Kubernetes deployment](./deploy-kubernetes.md).
 
 ## Secure in production
 

@@ -61,13 +61,13 @@ The token stays in the application's memory until 30 seconds before it expires, 
 
 Which identity provider, decided by the manager:
 
-- the **tenant's own**, when the tenant signs in to the console through one (its Auth Provider settings, see [Per-tenant OIDC](/qod/operating/auth-providers#per-tenant-oidc)): its users sign in to the driver as they do to the console;
+- the **tenant's own**, when the tenant signs in to the console through one (its **Authentication** settings, see [Per-tenant OIDC](../operating/auth-providers.md#per-tenant-oidc)): its users sign in to the driver as they do to the console;
 - otherwise the manager's **data-plane provider**, the one behind the [browser token page](/qod/operating/auth-providers#browser-token-page-authorization-code-flow);
 - with neither, the sign-in fails at once with `oidc_not_configured`: use `user` / `password`.
 
 Signing in gives no access by itself. The edge then checks the token and the user as for any connection: the identity provider's user name must be a QoD user of the tenant, and that user's pool and table grants apply.
 
-`externalbrowser` is for desktop tools, where someone is at the screen. A Spark job, a scheduler or a server opens connections in processes where nobody signs in: give those `user` / `password` or a `token`.
+`externalbrowser` is for desktop tools, where someone is at the screen. A Spark job, a scheduler or a server opens connections in processes where nobody signs in: give those `user` / `password` or a `token`, such as a tenant user's personal access token (`token=qod_pat_...`, see [Personal access token](./authenticating.md#personal-access-token)).
 
 ## What the manager needs
 

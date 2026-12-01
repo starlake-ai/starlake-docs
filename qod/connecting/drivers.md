@@ -17,6 +17,7 @@ QoD serves queries on two wires: Arrow Flight SQL (`:31338`) and DuckDB's own Qu
 | Tableau Desktop | [Arrow Flight SQL JDBC driver](#arrow-flight-sql-jdbc-driver) | [Tableau](./tableau.md) |
 | Power BI Desktop, Microsoft Fabric | [Power BI connector](#power-bi-connector-qodmez) | [Power BI](./powerbi.md) |
 | Python, Go, R and other ADBC clients | [ADBC Flight SQL driver](#adbc-flight-sql-driver) | [Connecting clients](./clients.md#python-adbc--pyarrow) |
+| dbt | The `dbt-qod` adapter: `pip install dbt-qod` | [Connecting clients](./clients.md#python-adbc--pyarrow) |
 | ODBC tools | [A Flight SQL ODBC driver](#flight-sql-odbc-driver) | [Connecting clients](./clients.md#odbc) |
 | DuckDB (CLI, Python, embedded) | [DuckDB 2.0](#duckdb) | [DuckDB (native Quack)](./duckdb.md) |
 | A terminal, scripts, operators | [The qod CLI](#the-qod-cli) | [CLI](../cli/index.md) |

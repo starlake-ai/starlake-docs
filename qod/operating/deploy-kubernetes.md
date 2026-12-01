@@ -45,7 +45,11 @@ Every pod receives the following labels:
 | `quack-node-id` | Unique node identifier; used as the pod name and the Service name. |
 | `quack-max-concurrent` | Maximum concurrent queries this node accepts. |
 
-Each pod runs `qod-node`, QoD's own executable on the official DuckDB library: the node image (`deploy/docker/quack-node`) ships it with its `libduckdb` under `/opt/qod-node` and carries no DuckDB CLI. The image must match the manager's release: nodes speak node protocol 6 with session handle v4, the image build fails on a binary of another protocol, and a pod running an earlier image refuses every handle, the health probe's included, so it stays unhealthy and is never routed to. After upgrading the manager, pull this release's node image and restart every node.
+Each pod runs `qod-node`, QoD's own executable on the official DuckDB library: the node image (`deploy/docker/quack-node`) ships it with its `libduckdb` under `/opt/qod-node` and carries no DuckDB CLI. The image must match the manager's release: nodes speak this release's node protocol, the image build fails on a binary of another protocol, and a pod running an earlier image refuses every handle, the health probe's included, so it stays unhealthy and is never routed to. After upgrading the manager, pull this release's node image and restart every node.
+
+A node pod has a read-only root filesystem, so it cannot `INSTALL` an extension at run time. The node image pre-installs every extension a node loads: `avro`, `aws`, `azure`, `ducklake`, `httpfs`, `iceberg`, `mysql`, `postgres` and `quack`, so `iceberg_rest` and `mysql` sources attach with no outbound network. An extension outside that list needs a node image of your own that installs it.
+
+A node pod deleted on its own (`kubectl delete pod`, an eviction, a Kubernetes node drain) comes back: the manager's reconcile loop starts it again and patches the Service the pod left behind. A respawn that keeps failing is logged at ERROR, once while it repeats, and retried on every pass; it holds back neither the other pools nor the manager's boot.
 
 Node pods do not mount the service account's API token, and a pod template cannot turn it back on. Tokens projected for IRSA or workload identity are separate mounts and stay.
 

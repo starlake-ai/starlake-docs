@@ -224,7 +224,7 @@ The providers above govern the **FlightSQL data plane** (how a SQL client authen
 
 The admin-UI login mode is resolved **per scope**, not globally:
 
-- `/ui/?tenant=<id>` reads **that tenant's** `authProvider`: `db` shows the password form, an OIDC provider (`keycloak` / `google` / `azure` / `aws`) redirects to that tenant's IdP. A tenant is therefore pure-password or pure-SSO; there is no password fallback inside an OIDC tenant: a password login naming it (`POST /api/auth/login` with that `tenant`, or `qod login --tenant <id>`) answers `400 sso_required` before any password is checked, so no lockout counter moves (a tenant whose OIDC sign-in is incomplete still checks the password, then answers `400 tenant_oidc_misconfigured`). Scripts and the `qod` CLI use a [personal access token](../connecting/authenticating.md) for such a tenant: sign in through the IdP, create one under **Settings > Profile**, and send it as `X-API-Key` (`QOD_TOKEN` for the `qod` CLI). SQL clients are unaffected: FlightSQL and the native Quack front door still take the tenant users' database passwords.
+- `/ui/?tenant=<id>` reads **that tenant's** `authProvider`: `db` shows the password form, an OIDC provider (`keycloak` / `google` / `azure` / `aws`) redirects to that tenant's IdP. A tenant is therefore pure-password or pure-SSO; there is no password fallback inside an OIDC tenant: a password login naming it (`POST /api/auth/login` with that `tenant`, or `qod login --tenant <id>`) answers `400 sso_required` before any password is checked, so no lockout counter moves (a tenant whose OIDC sign-in is incomplete still checks the password, then answers `400 tenant_oidc_misconfigured`). Scripts and the `qod` CLI use a [personal access token](../connecting/authenticating.md) for such a tenant: sign in through the IdP, create one under **Profile > Access tokens**, and send it as `X-API-Key` (`QOD_TOKEN` for the `qod` CLI). SQL clients are unaffected: FlightSQL and the native Quack front door still take the tenant users' database passwords, and FlightSQL also takes a tenant user's personal access token.
 - The bare `/ui/` (system / superuser scope) uses the manager-wide `auth.management.identitySource`: `db` (default) shows the password form, `oidc` makes it a **pure SSO client** against the manager-wide issuer below. The setting governs the bare `/ui/` only: a tenant's SSO works under either value, and under `db` the bare `/ui/` stays a password form even when the `QOD_MGMT_OIDC_*` settings below are set.
 
 A tenant-scoped page URL counts as that tenant too: opening `/ui/t/<id>/...` without a session (a bookmark, or a reload after the session expired) resolves the login mode, and for SSO starts the sign-in, against tenant `<id>`, as `/ui/?tenant=<id>` does; an explicit `?tenant=` wins.
@@ -266,7 +266,7 @@ The boot warning about an unset `QOD_MGMT_PUBLIC_BASE_URL` (logged at WARN, so p
 
 ### Per-tenant OIDC
 
-A tenant authenticates against its own issuer. Set these on the tenant's **Auth Provider** page in the admin UI, with `qod tenant set-auth`, or through `POST /api/tenant/setAuth`; all but the client secret live in `qodstate_tenant.authConfig`, and a save replaces that whole map:
+A tenant authenticates against its own issuer. Set these on the tenant's **Authentication** page in the admin UI, with `qod tenant set-auth`, or through `POST /api/tenant/setAuth`; all but the client secret live in `qodstate_tenant.authConfig`, and a save replaces that whole map:
 
 | Key | Meaning | Who may set it |
 |---|---|---|

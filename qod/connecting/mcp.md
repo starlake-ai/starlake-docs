@@ -18,14 +18,16 @@ MCP gives an agent tools on the manager; the [operator skill](/qod/connecting/ag
 
 Session JWTs, passwords, and missing headers are all 401. `/mcp` never admits unauthenticated requests.
 
-Create a PAT from the profile page in the UI, or with the CLI:
+Create a PAT on the console's **Profile > Access tokens** page, or with the CLI:
 
 ```bash
 qod auth pat create --name claude-code
 # the token is printed ONCE; store it now
 ```
 
-By default a PAT carries its owner's full permissions; the scope flags described under [Scoped tokens and delegation](#scoped-tokens-and-delegation) can mint it narrower. A token can be revoked at any time (`qod auth pat revoke --id <id>`, or the profile page); revoking cascades to every token minted from it. A revoked or expired token stays visible in the listing until you discard it with `qod auth pat delete --id <id>` (or the profile page's Delete button); a live token must be revoked before it can be deleted. Tenant-scoped principals get their tenant inferred from the PAT owner; a superuser's PAT passes an explicit `tenant` argument on tools that need one.
+Once a token is created in the console, the page shows a ready-made setup for each MCP client (Claude Code, Claude Desktop, Cursor and any other MCP client) with the token filled in, beside the SQL tools' setups (Python, DBeaver / JDBC, dbt and the `qod` CLI, which a tenant user's token can also [connect to FlightSQL](./authenticating.md#personal-access-token) with). A superuser sees the MCP setups only, since FlightSQL refuses a superuser's token.
+
+By default a PAT carries its owner's full permissions; the scope flags described under [Scoped tokens and delegation](#scoped-tokens-and-delegation) can mint it narrower. A token can be revoked at any time (`qod auth pat revoke --id <id>`, or the **Access tokens** page); revoking cascades to every token minted from it, and ends the FlightSQL sessions open under it. A revoked or expired token stays visible in the listing until you discard it with `qod auth pat delete --id <id>` (or the **Access tokens** page's Delete button); a live token must be revoked before it can be deleted. Tenant-scoped principals get their tenant inferred from the PAT owner; a superuser's PAT passes an explicit `tenant` argument on tools that need one.
 
 ## Scoped tokens and delegation
 
@@ -111,7 +113,7 @@ The `branch` argument on `run_sql`, `list_tables` and `describe_table` routes th
 
 A decision that cannot be made (the tenant's OPA unreachable) answers `authz_unavailable`, never a shorter list.
 
-There is deliberately no tool that adds an S3 credential: a secret must not pass through an agent's context. Users add their keys with `qod profile s3 add` or the profile page.
+There is deliberately no tool that adds an S3 credential: a secret must not pass through an agent's context. Users add their keys with `qod profile s3 add` or the console's **Profile > S3 credentials** page.
 
 `run_sql` executes through the same in-process path as the FlightSQL edge and goes through the FlightSQL handshake's gate first (tenant and pool kill switches, user registered and enabled, pool access). It runs as the PAT owner's principal, never as the manager's system principal, and the node judges each statement against that user's grants (or the tenant's OPA policy), so RBAC verbs decide whether writes are allowed, RLS/CLS apply, and suspended pools wake on the first statement exactly as they do for FlightSQL clients. Results are capped server-side by `QOD_MCP_MAX_ROWS` (default 500); the tool's `max_rows` argument can only lower the cap, and truncated results carry `truncated: true` so the agent aggregates or filters instead of paginating blindly.
 

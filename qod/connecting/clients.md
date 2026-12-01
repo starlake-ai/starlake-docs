@@ -40,7 +40,7 @@ A connection needs four things, because the edge applies **no defaults**: every 
 | Endpoint | `host:31338` (the FlightSQL edge port) |
 | Transport | `grpc+tls://` when edge TLS is on (the default), `grpc://` when off; JDBC uses `jdbc:arrow-flight-sql://` |
 | `tenant` + `pool` | Required on every connection. The owning database (tenant-db) is resolved server-side. |
-| User credential | A username/password (Basic) or a bearer JWT. |
+| User credential | A username/password (Basic), a bearer JWT, or a tenant user's personal access token (`qod_pat_...`, as the bearer or as the password of the user `token`). |
 
 How `tenant` and `pool` are carried depends on the driver, but the names are always plain `tenant` and `pool` (not `X-`-prefixed):
 
@@ -71,14 +71,14 @@ jdbc:arrow-flight-sql://localhost:31338?useEncryption=true&disableCertificateVer
 ```
 
 - `useEncryption=true` matches edge TLS being on; `disableCertificateVerification=true` accepts the self-signed cert.
-- `user` / `password` are the edge credential.
+- `user` / `password` are the edge credential. A tenant user can drop both and send a personal access token as `token=qod_pat_...` instead (see [Personal access token](./authenticating.md#personal-access-token)).
 - `tenant` / `pool` route the connection.
 
 The URL parameters QoD reads:
 
 | Parameter | Required | Values | Default | Purpose |
 |---|---|---|---|---|
-| `user` | Yes (Basic) | string | none | Username for Basic auth. Omit when using a bearer JWT via the driver's token option. |
+| `user` | Yes (Basic) | string | none | Username for Basic auth. Omit when using a bearer JWT or a personal access token via the driver's `token` option. |
 | `password` | Yes (Basic) | string | none | Password for Basic auth. |
 | `tenant` | Yes | display name or surrogate id (`t-<8 hex>`) | none | Selects the tenant. Surrogate ids are normalized to the display name server-side. |
 | `pool` | Yes | string | none | Pool name within the tenant. Pool names are unique per tenant; the owning tenant-db is resolved server-side. |
@@ -157,6 +157,8 @@ cur.execute("SELECT count(*) FROM tpch1.customer")
 print(cur.fetchall())
 ```
 
+To connect with a personal access token instead of a password, send the user name `token` and the token as the password (`"username": "token"`, `"password": "qod_pat_..."`); `tenant` may then be left out, as the token names its owner's tenant. The console's **Profile > Access tokens** page shows this setup ready to copy once a token is created. **dbt** (the `dbt-qod` adapter) takes the same pair in `profiles.yml`: `username: token` and `password: qod_pat_...`, beside `host`, `port`, `tenant`, `pool` and `use_tls`; the console's **dbt** tab shows the whole profile.
+
 The `tenant` and `pool` are passed as per-RPC call headers through `RPC_CALL_HEADER_PREFIX`. A superuser keeps both headers in place and adds `hdr + "superuser": "true"`. The bundled `scripts/bench/tpch-load-test/tpch-load-test.py` is a ready-made ADBC client built exactly this way; pass `--superuser` (or `LT_SUPERUSER=true`) when running it as the bootstrap `admin` user so the same gRPC header is forwarded. The runner cycles a curated TPC-H mix by default (`--workload tpch`, schema `tpch1`); pass `--workload tpcds` (schema `tpcds1`) to drive the TPC-DS benchmark against the `globex_tpcds` tenant-db seeded by `scripts/load-tpcds-dbgen.sh`.
 
 ## ODBC
@@ -197,6 +199,6 @@ Once a CA-signed cert is installed, drop `disableCertificateVerification=true`. 
 
 ## Next
 
-- [Authenticating](/qod/connecting/authenticating) - Basic vs JWT, and TLS.
+- [Authenticating](/qod/connecting/authenticating) - Basic, JWT or personal access token, and TLS.
 - [Supported SQL](/qod/connecting/sql) - the dialect, transactions, and querying federated catalogs.
 - [MCP server](/qod/connecting/mcp) - connect AI agents with a personal access token.

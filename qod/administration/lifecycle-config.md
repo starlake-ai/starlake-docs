@@ -130,11 +130,11 @@ Note: the Config page (with its Manifest section) and the manifest endpoints are
 
 **Prerequisites**:
 
-- Signed in as a superuser (the **Settings > Config** entry in the sidebar is only visible to superusers).
+- Signed in as a superuser (the **Profile > Config** entry in the sidebar is only visible to superusers).
 
 **Steps (UI)**:
 
-1. Open **Settings > Config** in the sidebar (`/ui/settings/config`).
+1. Open **Profile > Config** in the sidebar (`/ui/settings/config`).
 2. Select the **Manifest** section.
 3. Click **Download YAML** to export the current configuration. The file contains all tenants, databases, pools, federated sources, roles, groups, and users. Secret values are written as `***REDACTED***`; plaintext user passwords are never written, but each user's bcrypt `passwordHash` is exported verbatim so a restore keeps the same credential. Treat the downloaded file as sensitive and do not commit it to a public repository.
 4. Edit the file as needed. Leave `***REDACTED***` in place for secrets you do not intend to change; the importer reuses the existing stored value for those entries.

@@ -179,6 +179,23 @@ Specifically, the following never enter the audit trail:
 
 SQL text in data-plane events (`sql.write`, `sql.ddl`, `sql.denied`) is capped at 500 characters. The text is recorded verbatim; statements that inline credentials (for example `CREATE SECRET`) will persist those literals in the audit trail up to the 500-char cap. The key whitelist described above guards structured `detail` fields only, not SQL text. The exception is a statement the manager runs as its own system caller: tenant admins see the audit log, and such a statement may carry platform credentials, so its literal values and bare option values are masked (as the `QOD_AUDIT_SINK=stdout` sink masks every statement), and its error is scrubbed of them. The same masking applies to it in statement history and in the active statements list.
 
+## Shipping events to a log pipeline
+
+`QOD_AUDIT_SINK` (default `none`) sends every audit and statement event to one more destination, on top of the store. It needs `QOD_TELEMETRY_STORE=postgres`: the manager refuses to boot with a sink and `none`.
+
+- **`stdout`** writes one JSON line per event to the manager's standard output, tagged `qodEvent` (`audit` or `statement`). SQL literals, engine error text and the names of unauthenticated logins are redacted. Lines dropped under backpressure are counted in `qod_journal_dropped_total{table="stdout"}`.
+- **`file`** appends the same lines to `QOD_AUDIT_FILE_PATH` (an absolute path, required), for Vector, Fluent Bit or the OpenTelemetry Collector to tail with checkpoints. The manager rotates it by rename, `<path>.1` being the newest rotated file, so nothing else may rotate it.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `QOD_AUDIT_FILE_PATH` | none | The file. Required with `QOD_AUDIT_SINK=file`. |
+| `QOD_AUDIT_FILE_MAX_BYTES` | `104857600` (100 MiB) | Size at which the file rotates, from 1 MiB to 1 TiB. |
+| `QOD_AUDIT_FILE_MAX_FILES` | `10` | Rotated files kept, 1 to 1000. At the cap the oldest is deleted, logged at ERROR and counted in `qod_audit_file_deleted_total`: size the cap for the longest shipper outage you tolerate. |
+| `QOD_AUDIT_FILE_FSYNC_INTERVAL_SEC` | `1` | Seconds between forcing the file to disk, 0 to 3600 (`0` after every line). A host crash loses at most what was written since. |
+| `QOD_AUDIT_FILE_GROUP_READABLE` | `false` | `true` creates the file `0640` and its folder `0750` instead of `0600` and `0700`, for a shipper running in the manager's group. |
+
+The file holds no credential. Writes never run on a statement's thread: a line that a slow, full or read-only disk cannot take is dropped and counted in `qod_journal_dropped_total{table="file"}`, so alert on that counter. The [QoD repository](https://github.com/starlake-ai/qod)'s `examples/audit-shipper/` holds a reference Vector setup that ships the file to Amazon S3 and S3-compatible stores, Google Cloud Storage or Azure Blob Storage.
+
 ## The `none` off switch
 
 Set `QOD_TELEMETRY_STORE=none` to disable the audit subsystem entirely:

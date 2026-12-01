@@ -19,9 +19,17 @@ Credentials for the FlightSQL handshake are resolved in this order:
 
 1. `QOD_PASSWORD` environment variable
 2. `sql_password` in the active profile - opt-in; `qod login` never writes it, you set it explicitly if you want to skip the prompt
-3. An interactive prompt, once per invocation
+3. A personal access token in `QOD_TOKEN` (or the profile's `token`), when it starts with `qod_pat_`: it is sent as the password of the user `token`, with no prompt
+4. An interactive prompt, once per invocation
 
-The username (`sql_user`) comes from `qod login`, or `QOD_USER` / the profile. Pass `--superuser` to send the superuser call header instead of a tenant/pool pair - useful for the admin database connection, or for cross-tenant catalog work:
+The username (`sql_user`) comes from `qod login`, or `QOD_USER` / the profile. A tenant user's token is enough on its own for scripts and CI:
+
+```bash
+export QOD_TOKEN=qod_pat_...
+qod sql "SELECT count(*) FROM lineitem" --tenant acme --pool bi
+```
+
+The token's databases, pools, roles, verb ceiling, branch-only rule and expiry apply, and a superuser's token is refused on FlightSQL; see [Personal access token](../connecting/authenticating.md#personal-access-token). The console's **Profile > Access tokens** page shows this setup, with the edge host, port and TLS settings, once a token is created. Pass `--superuser` to send the superuser call header instead of a tenant/pool pair - useful for the admin database connection, or for cross-tenant catalog work:
 
 ```bash
 qod sql "SELECT * FROM acme_tpch.main.lineitem LIMIT 5" --superuser

@@ -126,7 +126,7 @@ Pick a credential kind in the next dialog:
 | Key (static JWT) | External JWT backend (HS256 / RS256) | `Authorization: Bearer <jwt>` |
 | OAuth 2.0 | OIDC backend (Keycloak / Entra ID / Google / Cognito) | `Authorization: Bearer <access_token>` |
 
-The server validates the credential and the `tenant` / `pool` headers on every RPC; there is no separate handshake step for the connector to drive. QoD personal access tokens (`qod_pat_...`) are REST-plane credentials and are **not** accepted by the FlightSQL edge.
+The server validates the credential and the `tenant` / `pool` headers on every RPC; there is no separate handshake step for the connector to drive. A tenant user's personal access token (`qod_pat_...`) works too: enter it as the **Key**, or as the password of the user name `token` under **Username / Password**. The token's restrictions apply, and a superuser's token is refused; see [Personal access token](./authenticating.md#personal-access-token).
 
 The equivalent M call:
 
