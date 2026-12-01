@@ -159,6 +159,8 @@ Other protections the stacks apply:
 
 For QoD's own hardening (node enforcement, local files, init SQL), see [Hardening](./hardening.md).
 
+Both stacks sign Blob Storage with the account's connection string (`QOD_AZURE_CONNECTION_STRING`). QoD can also sign with the VM's managed identity (`QOD_AZURE_CREDENTIAL_CHAIN=managed_identity`, `QOD_AZURE_ACCOUNT_NAME`, no connection string), but these stacks drop IMDS traffic from the uid QoD runs as, so that needs the nftables rule changed and a role for the identity: see [Fleet deployment](./deploy-fleet.md#object-store-keys-come-from-the-manager). On AKS, see [Azure Blob with Workload Identity](./deploy-kubernetes.md#azure-blob-with-workload-identity).
+
 ## How to
 
 ### Prerequisites

@@ -92,7 +92,9 @@ The following variables are forwarded when present on the manager pod:
 
 | Variable | Purpose |
 |----------|---------|
-| `QOD_AZURE_CONNECTION_STRING` | Azure Storage connection string. |
+| `QOD_AZURE_CONNECTION_STRING` | Azure Storage connection string. Wins over the credential chain. |
+| `QOD_AZURE_CREDENTIAL_CHAIN` | Sign with the pod's own Azure identity instead of a key: the azure extension's chain, `;`-separated `cli`, `managed_identity`, `workload_identity`, `env`, `default`. Empty means `workload_identity` once the chain is on. See [Azure Blob with Workload Identity](#azure-blob-with-workload-identity). |
+| `QOD_AZURE_ACCOUNT_NAME` | Storage account the chain signs for (3 to 24 lowercase letters or digits). Setting it turns the chain on too. Required when a data path names no account (`az://<container>/`). |
 
 **Google Cloud Storage**
 
@@ -133,6 +135,7 @@ Top-level keys in `values.yaml`:
 | `postgres` | External Postgres connection details and secret references. `postgres.user` is required and has no default: use a non-superuser role with `CREATEDB`. |
 | `quackNode` | Image for the Quack node pods the manager spawns; empty resolves to `starlakeai/quack-on-demand-node:<appVersion>`, the node image released with the manager. |
 | `storage` | `dataPath` for the DuckLake catalog parquet files. |
+| `azure` | Azure Blob / ADLS Gen2 through the pods' identity: `accountName`, `credentialChain`, `workloadIdentity.enabled`. See [Azure Blob with Workload Identity](#azure-blob-with-workload-identity). |
 | `s3` | S3-compatible object-store credentials forwarded to node pods, with inline or existing-Secret options. |
 | `admin` | Admin credentials seeded on first boot only. `admin.password` or `admin.existingSecret` is required, since nobody could log in without an admin. There is no static API key: the chart fails on an `apiKey` value, and automation uses personal access tokens (`qod auth pat create`). |
 | `sessionJwtSecret` / `existingSessionJwtSecret` | Optional session signing key at any replica count. Left empty, the first manager generates one and stores it in the control-plane database, which every restart and replica reads. |
@@ -143,6 +146,43 @@ Top-level keys in `values.yaml`:
 | `env` | Arbitrary extra environment variables passed to the manager pod, for knobs the chart does not model (for example `QOD_NODE_ALLOW_COMMUNITY_EXTENSIONS`, `QOD_TENANT_FILES_ROOT`, `QOD_NODE_KEY_SECRET`). |
 | `extraVolumes` / `extraVolumeMounts` | Additional volumes and mounts (for cert secrets, custom config, etc.). |
 | `imagePullSecrets` | Image pull secrets for private registries. |
+
+## Azure Blob with Workload Identity
+
+An `az://`, `azure://` or `abfss://` data path can sign with no account key on AKS: every node whose database lives there and holds no keys of its own signs it with the service account's Azure identity, through the azure extension's `PROVIDER credential_chain`, in a secret scoped to the database's data path and its branches. The manager signs nothing: its DuckLake init reads and writes no data file.
+
+1. Cluster: OIDC issuer and the workload identity webhook on (`az aks update -g <rg> -n <cluster> --enable-oidc-issuer --enable-workload-identity`).
+2. Identity: a user-assigned managed identity with the role `Storage Blob Data Contributor` on a container that holds QoD data only. The identity reaches everything its role covers, not just the data paths.
+3. Federated credential: `az identity federated-credential create --name qod --identity-name <identity> -g <rg> --issuer <AKS OIDC issuer URL> --subject system:serviceaccount:<namespace>:<service account>`. Node pods run under the manager's service account (`QOD_K8S_SERVICE_ACCOUNT`), so the credential names that account.
+4. Values:
+
+```yaml
+serviceAccount:
+  annotations:          # applied when the chart creates the account
+    azure.workload.identity/client-id: <identity client id>
+azure:
+  accountName: <storage account>      # required for az://<container>/ paths
+  workloadIdentity:
+    enabled: true
+storage:
+  dataPath: az://<container>/<prefix>/
+```
+
+With an existing service account (`serviceAccount.create: false`), annotate it yourself. Outside the chart, set `QOD_AZURE_CREDENTIAL_CHAIN=workload_identity`, `QOD_AZURE_ACCOUNT_NAME` and `QOD_K8S_AZURE_WORKLOAD_IDENTITY=true` on the manager.
+
+`QOD_K8S_AZURE_WORKLOAD_IDENTITY` labels `azure.workload.identity/use: "true"` only the node pods whose database signs through the chain, so the webhook mounts the federated token and sets `AZURE_*` there. Other node pods (another store, a database with its own keys) and the manager pod carry no label and do not depend on the webhook. The chain is opt-in: with neither `QOD_AZURE_CREDENTIAL_CHAIN` nor `QOD_AZURE_ACCOUNT_NAME` set, an Azure data path is signed as before. A `QOD_AZURE_CONNECTION_STRING` still wins, and a database with its own `objectStore` keys signs with those.
+
+A path whose host names no storage account (`az://<container>/`, `azure://<container>/`, `abfss://<container>/`) needs `QOD_AZURE_ACCOUNT_NAME`: without it the azure extension would fail the node's whole DuckDB at its first read, so the chart refuses to render, the manager refuses to boot on such a default data path, a database on one is refused at create (`400 azure_account_required`) and blocked at boot, and the node does not start. A fully qualified path names its account: `az://<account>.blob.core.windows.net/<container>/` or `abfss://<container>@<account>.dfs.core.windows.net/`.
+
+Known limits:
+
+- Every labelled node shares the identity, and a superuser can use it beyond the data paths with a secret of their own. Scope any Azure secret your own init SQL creates to the paths it serves.
+- Settings apply to node pods created after the change: restart the nodes after enabling, changing or disabling them.
+- Each statement that opens a data file makes one token request; the azure extension keeps the credential for one query only.
+- A broken identity (no webhook, label or federated credential, a missing role) leaves the node running, and a statement reading the data path fails with `Failed to get token from ChainedTokenCredential.` (or a 403 when the token works but the role is missing). Set `AZURE_LOG_LEVEL=verbose` on a node to see Entra's reason. A `duckdb-file` database attaches its file when the node starts, so a node started with a failing identity serves no catalog until it is restarted.
+- A token endpoint that accepts the connection and never answers holds each statement about 4 minutes, and neither an interrupt nor a client timeout ends it on the node. With `networkPolicy.enabled` and a non-empty `networkPolicy.objectStore.cidrs`, allow node pods TCP 443 to the Entra ID authority (`login.microsoftonline.com` on the public cloud) through the list or `networkPolicy.extraEgress`.
+- Leave `managed_identity` and `default` out of the chain on AKS: both fall back to IMDS and the node pool's identity. The chart's node NetworkPolicy keeps IMDS closed.
+- Short paths always go to `*.core.windows.net`; on another cloud use a fully qualified path.
 
 ## Node placement
 
