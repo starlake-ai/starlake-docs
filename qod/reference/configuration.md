@@ -271,6 +271,7 @@ Every scalar accepts the listed `QOD_*` / `PROXY_*` environment-variable overrid
 | `quack-on-demand.k8s.podLabel` | `QOD_K8S_POD_LABEL` | `managed-by=quack-on-demand` |  | Label selector that identifies manager-owned node pods. |
 | `quack-on-demand.k8s.podTemplateEnabled` | `QOD_POD_TEMPLATE_ENABLED` | `false` |  | Allow superusers to supply a full Pod-manifest YAML template for a pool's node pods. Off by default; raw manifests are cluster-level power. |
 | `quack-on-demand.k8s.runAsUser` | `QOD_K8S_RUN_AS_USER` | `1000` |  | Pod-level runAsUser/fsGroup applied to spawned node pods. A pod template's own securityContext.runAsUser (if set) wins over this default. |
+| `quack-on-demand.k8s.azureWorkloadIdentity` | `QOD_K8S_AZURE_WORKLOAD_IDENTITY` | `false` |  | Label azure.workload.identity/use=true the node pods whose database signs its Azure data path through the credential chain (QOD_AZURE_CREDENTIAL_CHAIN or QOD_AZURE_ACCOUNT_NAME set, no QOD_AZURE_CONNECTION_STRING, no keys of its own), so the AKS webhook mounts QOD_K8S_SERVICE_ACCOUNT's federated Azure token. The label alone opts nothing in. It applies to pods created after the change: restart the nodes. |
 
 ## `quack-on-demand.maintenance`
 

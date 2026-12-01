@@ -300,13 +300,14 @@ A fleet server holds no storage keys. For a node whose database has no store of 
 | Assignment field | Holds | Reaches the node as |
 |---|---|---|
 | `storeSecrets` | The non-empty `QOD_S3_ACCESS_KEY_ID`, `QOD_S3_SECRET_ACCESS_KEY`, `QOD_AZURE_CONNECTION_STRING`, `QOD_GCS_KEY_ID` and `QOD_GCS_SECRET` | Secret files of its private directory, like the database credentials |
-| `storeEnv` | The non-empty `QOD_S3_ENDPOINT`, `QOD_S3_REGION`, `QOD_S3_URL_STYLE` and `QOD_S3_USE_SSL`, with `QOD_FLEET_NODE_S3_ENDPOINT` in place of `QOD_S3_ENDPOINT` when it is set | Environment variables laid over the node's environment |
+| `storeEnv` | The non-empty `QOD_S3_ENDPOINT`, `QOD_S3_REGION`, `QOD_S3_URL_STYLE`, `QOD_S3_USE_SSL`, `QOD_AZURE_ACCOUNT_NAME` and `QOD_AZURE_CREDENTIAL_CHAIN`, with `QOD_FLEET_NODE_S3_ENDPOINT` in place of `QOD_S3_ENDPOINT` when it is set | Environment variables laid over the node's environment |
 
 A node whose database has a store of its own gets neither: it signs with that database's keys only, never the manager's.
 
 - **`qod fleet join` reads none of them from its own environment.** It ignores every `QOD_S3_*`, `QOD_AZURE_*` and `QOD_GCS_*` it holds and prints one WARN at start naming them (never their values): remove them from the server's unit, plist or container.
 - **Servers that reach the store at another address than the manager** (a compose service name the servers cannot resolve, a different network path) need `QOD_FLEET_NODE_S3_ENDPOINT` on the manager, set to the address the servers dial.
-- **Every HA replica must hold the same `QOD_S3_*`.** The keys are not stored in the control plane: whichever replica answers a heartbeat sends its own environment's values. The manager's DuckLake initializer needs them on every replica already.
+- **An Azure data path can sign with the server's own identity** when the manager sets `QOD_AZURE_CREDENTIAL_CHAIN` (and `QOD_AZURE_ACCOUNT_NAME`, required for an `az://<container>/` path) and holds no `QOD_AZURE_CONNECTION_STRING`. A node gets none of the server's `AZURE_*` variables, so only `managed_identity` (an Azure VM's IMDS, with its system-assigned identity or its only user-assigned one; not Azure Arc) or `cli` (the join user's own `az` login, which runs `az` for every statement: development only) can sign there. Each server signs with its own identity, which needs the storage role.
+- **Every HA replica must hold the same `QOD_S3_*` and `QOD_AZURE_*`.** The keys are not stored in the control plane: whichever replica answers a heartbeat sends its own environment's values. The manager's DuckLake initializer needs them on every replica already.
 - **A rotated key reaches a node at its next start.** A server receives the new values on its next heartbeat, but a running node keeps the secret it started with until it restarts, as on Kubernetes. Restart the pools' nodes after rotating.
 - **The keys ride the heartbeat reply**, like the node token and the node key, so the [private network and HTTPS rules](#security) apply to them too.
 
