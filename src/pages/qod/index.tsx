@@ -1,5 +1,6 @@
 import React from 'react';
 import Layout from '@theme/Layout';
+import {PageMetadata} from '@docusaurus/theme-common';
 import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import styles from './index.module.css';
@@ -345,6 +346,7 @@ export default function Home(): React.ReactElement {
       title="The agent-safe data plane for DuckDB and DuckLake"
       description="QoD is an open-source, governed endpoint for DuckDB and DuckLake: per-statement access control inside the engine, branch-based writes for AI agents, Arrow Flight SQL, ADBC, MCP and native Quack, on any cloud or on-prem."
     >
+      <PageMetadata image="/img/qod-social-card.png" />
       <Hero />
       <FeatureRows />
       <Comparison />
