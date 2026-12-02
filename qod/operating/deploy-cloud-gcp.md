@@ -1,22 +1,23 @@
 ---
 id: deploy-cloud-gcp
-title: "Google Cloud: single node and fleet with Terraform"
+title: "Google Cloud: single node, fleet and GKE with Terraform"
 sidebar_label: Google Cloud
-description: "Deploy quack-on-demand on Google Cloud with Terraform: one VM with Cloud SQL and a GCS bucket, or a fleet of VMs with active-active managers behind a passthrough load balancer."
-keywords: ["google cloud", "gcp", "terraform", "compute engine", "cloud sql", "gcs", "iap", "duckdb deployment", "no kubernetes", "fleet"]
+description: "Deploy quack-on-demand on Google Cloud with Terraform: one VM with Cloud SQL and a GCS bucket, a fleet of VMs with active-active managers behind a passthrough load balancer, or a GKE cluster with the QoD Helm chart, Anywhere Cache and Cloud Monitoring."
+keywords: ["google cloud", "gcp", "terraform", "compute engine", "cloud sql", "gcs", "iap", "duckdb deployment", "fleet", "gke", "kubernetes", "helm", "anywhere cache", "cloud monitoring", "workload identity"]
 ---
 
 Audience: platform engineer deploying quack-on-demand (QoD) into a Google Cloud project.
-Scenario: one VM for evaluation or a small team, or a fleet of VMs with at least two managers for high availability, both built with one `terraform apply`.
+Scenario: one VM for evaluation or a small team, a fleet of VMs with at least two managers for high availability, or a GKE cluster, each built with one `terraform apply`.
 
-The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/gcp) repository, folder `terraform/gcp/`. It has two stacks:
+The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/gcp) repository, folder `terraform/gcp/`. QoD runs on Google Cloud in three shapes, one stack each:
 
 | Stack | Folder | What you get |
 |---|---|---|
-| Single node | `terraform/gcp/single-node` | One Compute Engine VM running the manager and its nodes (local runtime) |
-| Fleet | `terraform/gcp/fleet` | `worker_count` VMs, each running a fleet worker, with managers on the first `manager_count` of them, behind a passthrough Network Load Balancer |
+| Single node | [`terraform/gcp/single-node`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/gcp/single-node) | One Compute Engine VM running the manager and its nodes (local runtime) |
+| Fleet | [`terraform/gcp/fleet`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/gcp/fleet) | `worker_count` VMs, each running a fleet worker, with managers on the first `manager_count` of them, behind a passthrough Network Load Balancer |
+| Kubernetes (GKE) | [`terraform/gcp/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/gcp/kubernetes) | A GKE cluster running two managers in HA, which start one pod per DuckDB node (the Kubernetes runtime), behind a passthrough load balancer |
 
-Both run the pinned `starlakeai/quack-on-demand` Docker image under systemd, on the host network. There is no Kubernetes. Both share the modules in `terraform/gcp/modules/` (network, postgres, storage, instance, disk, fleet-vm, fleet-lb, fleet-firewall).
+The single-node and fleet stacks run the pinned `starlakeai/quack-on-demand` Docker image under systemd, on the host network, with no Kubernetes. They share the modules in `terraform/gcp/modules/` (network, postgres, storage, instance, disk, fleet-vm, fleet-lb, fleet-firewall). The GKE stack installs the published QoD Helm chart with the shared module [`terraform/modules/qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes); see [Kubernetes deployment](./deploy-kubernetes.md) for the runtime.
 
 ## Architecture
 
@@ -166,6 +167,63 @@ The same secrets travel in the instance's `user-data` metadata. Anyone who can r
 
 For the node-side controls that apply on every deployment, see [Hardening](./hardening.md). For TLS certificates, see [TLS](./tls.md).
 
+### Kubernetes (GKE)
+
+The stack [`terraform/gcp/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/gcp/kubernetes) creates a VPC, a zonal GKE Standard cluster with two node pools, Cloud SQL for the catalogs and a GCS bucket for the DuckLake files, then installs QoD with the shared module [`qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes). Only the telemetry collector has a Google identity; QoD reaches the bucket with an HMAC key scoped to it. The stack's [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/gcp/kubernetes/README.md) is the full reference, with the [full architecture diagram](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/gcp/kubernetes/architecture.svg).
+
+```diagram
+title: QoD on GKE, with Cloud SQL for the catalogs, GCS for the DuckLake files and Cloud Monitoring and Logging for telemetry
+zones:
+  vpc: {label: VPC, detail: "private nodes, Cloud NAT"}
+  gke: {label: GKE Standard, detail: "zonal, Dataplane V2", in: vpc}
+  sys: {label: System pool, detail: 2 x e2-standard-4, in: gke}
+  query: {label: Query pool, detail: "1 x c3-standard-4-lssd, tainted", in: gke}
+nodes:
+  clients: {label: SQL clients, detail: flightsql_allowed_cidrs, kind: client}
+  op: {label: Operator, detail: [operator_cidr, through the GKE API], kind: person}
+  lb: {label: Passthrough load balancer, detail: [Service qod-client, keeps the client IP], kind: balancer}
+  mgr: {label: QoD managers, detail: [2 replicas, HA], kind: service, accent: true, in: sys}
+  pods: {label: Query pods, detail: [one DuckDB node each, spill on local SSD], kind: service, accent: true, in: query}
+  otel: {label: OTel Collector, detail: [DaemonSet, Workload Identity], kind: metrics, in: gke}
+  sql: {label: Cloud SQL PostgreSQL 16, detail: [private IP only, TLS required], kind: database}
+  cache: {label: Anywhere Cache, detail: [query zone, high_performance], kind: service, dashed: true}
+  gcs: {label: GCS bucket, detail: DuckLake Parquet files, kind: bucket}
+  mon: {label: Cloud Monitoring and Logging, detail: [Managed Service for Prometheus, log qod], kind: metrics}
+edges:
+  - "clients -> lb: 31338, 9494 Flight SQL, Quack, TLS"
+  - "lb -> mgr"
+  - "op -> mgr: 20900 kubectl port-forward"
+  - "mgr -> pods: 8080 started through the API"
+  - "mgr -> sql: 5432 Private Service Access"
+  - "pods -> sql: 5432"
+  - "pods -> gcs: 443 S3 XML API, HMAC key"
+  - "pods -.-> cache: reads"
+  - cache -.-> gcs
+  - "otel -> mon: metrics, logs"
+```
+
+What the stack creates, with the defaults:
+
+| Part | Resources and defaults |
+|---|---|
+| Network | A VPC with one subnet for the nodes (`10.10.0.0/20`, `subnet_cidr`) and named ranges for the Pods (`10.20.0.0/14`) and Services (`10.24.0.0/20`). Cloud NAT for image pulls, Private Google Access for GCS and Google's APIs, and a Private Service Access peering for Cloud SQL. |
+| Cluster | A zonal GKE Standard cluster in `<region>-b` (`zone`), `REGULAR` channel: Dataplane V2 (NetworkPolicy enforced), Workload Identity, private nodes, and a public control-plane endpoint that only `operator_cidr` and `api_authorized_cidrs` reach. No default node pool, which needs GKE 1.36.4-gke.1469000 or later. GKE's own agent ships system logs only. |
+| System pool | 2 x `e2-standard-4` (`system_machine_type`, `system_node_count`): the managers, the collector, GKE's own pods. |
+| Query pool | 1 x `c3-standard-4-lssd` (`query_machine_type`, `query_node_count`), tainted `qod.starlake.ai/query=true:NoSchedule` and labelled `qod.starlake.ai/pool=query`. Its container layers and `emptyDir` volumes, where query pods spill, are on the local SSD (`query_local_ssd_count`, the count the `-lssd` type carries). |
+| Catalog | Cloud SQL for PostgreSQL 16, `db-custom-2-7680` (`db_tier`) with `max_connections` 400 (`db_max_connections`), private IP only, TLS required. The `qod` user is in `cloudsqlsuperuser` (CREATEDB and CREATEROLE, never SUPERUSER). |
+| DuckLake data | A GCS bucket, a service account allowed on that bucket only, and an HMAC key for it. QoD reaches the bucket through GCS's S3-compatible XML API: data path `s3://<bucket>/qod/`, endpoint `storage.googleapis.com`, region `auto`, path-style URLs. With `high_performance`, an Anywhere Cache in the query pool's zone. |
+| QoD | The QoD 0.16.1 Helm chart (`qod_version`), 2 managers in HA (`manager_replicas`), TLS on Flight SQL and Quack, the chart's and the module's NetworkPolicies. |
+| Telemetry | `google_cloud` (default): an OpenTelemetry Collector DaemonSet ships metrics to Managed Service for Prometheus and logs to Cloud Logging. |
+
+Security, as the stack sets it:
+
+- **Kubernetes API**: private nodes, and a public endpoint that answers `operator_cidr` and `api_authorized_cidrs` only. The managers reach the API at the control plane's private endpoint and the `kubernetes` ClusterIP, on 443 only.
+- **Identities**: pods see the GKE metadata server, never the node's service account, which holds only `roles/container.defaultNodeServiceAccount`. Only the collector has a Google identity. QoD's Kubernetes service account, which the query pods share and which run user SQL, has none: GCS access is the bucket-scoped HMAC key, and query pods never reach the metadata server.
+- **Why HMAC**: keyless access is not possible with QoD 0.16.1. DuckDB 2.0's httpfs signs GCS requests with HMAC keys only, and the query pods would share any Google identity given to QoD. The data path is `s3://`, not `gs://`: chart 0.16.1 passes the key to QoD only for an `s3://` path. A database's data sits at the bucket root next to `qod/`, which is why the service account holds `roles/storage.objectAdmin` on the whole bucket.
+- **Catalog**: Cloud SQL has no public IP. The managers' and query pods' egress on 5432 is narrowed to its private IP.
+- **Clients**: nothing is reachable from outside until `flightsql_allowed_cidrs` is set. GKE turns the Services' `loadBalancerSourceRanges` into `k8s-fw-*` firewall rules within about 15 seconds, and the load balancer keeps the client IP for the NetworkPolicy.
+- **Secrets**: the Terraform state holds the HMAC secret and every generated password; the HMAC key is also in the `qod-s3` Secret. Keep the state local and out of Git, or in an encrypted remote backend.
+
 ## How to
 
 ### Prerequisites
@@ -178,6 +236,8 @@ For the node-side controls that apply on every deployment, see [Hardening](./har
 - To SSH through IAP (private single node, every fleet), your account must be allowed to use IAP TCP forwarding in the project.
 
 The stacks enable the APIs they need themselves (Compute; Cloud SQL Admin and Service Networking; Storage and IAM) and leave them enabled on destroy. Check your regional CPU quota before a fleet: the default is 3 x e2-standard-4, 12 vCPUs.
+
+The GKE stack has prerequisites of its own: see [Deploy on Kubernetes (GKE)](#deploy-on-kubernetes-gke).
 
 ### Deploy a single node
 
@@ -439,6 +499,192 @@ gcloud compute disks snapshot qod-data --zone europe-west1-b
 
 The persistent data disk (local modes) is destroyed with no snapshot: take one first if you need the data. The project services stay enabled. Cloud SQL instance names stay reserved for a week after deletion; the stack adds a random suffix, so a new apply with the same `name_prefix` still works.
 
+### Deploy on Kubernetes (GKE)
+
+The stack is [`terraform/gcp/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/gcp/kubernetes); its [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/gcp/kubernetes/README.md) lists every variable and output.
+
+#### GKE prerequisites
+
+- Terraform 1.12 or later and kubectl.
+- A Google Cloud project with billing. The stack enables the APIs it needs (Compute, Kubernetes Engine, Cloud SQL Admin, Service Networking, Storage, IAM, Monitoring, Logging) and leaves them on at destroy. The project needs no default VPC.
+- Rights to create all of it, including project IAM bindings: Owner, or Editor plus Project IAM Admin.
+- Quota in the zone: 4 C3 vCPUs and 375 GB of local SSD per query node (`C3_CPUS`, `LOCAL_SSD_TOTAL_GB`), and 8 E2 vCPUs for the system pool.
+- `gcloud` with `gke-gcloud-auth-plugin` (`gcloud components install gke-gcloud-auth-plugin`), logged in twice: `gcloud auth login` for gcloud and `gcloud auth application-default login` for Terraform.
+- Run Terraform from an address in `operator_cidr` (or `api_authorized_cidrs`): Terraform installs QoD through the cluster's API.
+
+#### Configure and apply
+
+1. Go to the stack and write the tfvars:
+
+   ```bash
+   cd qod-deployment/terraform/gcp/kubernetes
+   cp terraform.tfvars.example terraform.tfvars
+   ```
+
+   ```hcl
+   project = "my-project"
+
+   # With api_authorized_cidrs, the only range that reaches the Kubernetes API.
+   # Terraform calls the API too, so run it from here.
+   operator_cidr = "203.0.113.4/32"
+
+   # Who may reach Flight SQL (31338) and DuckDB quack: (9494). Empty = nobody.
+   flightsql_allowed_cidrs = ["198.51.100.0/24"]
+
+   # region              = "europe-west1"
+   # zone                = ""                    # "<region>-b"
+   # query_machine_type  = "c3-standard-4-lssd"  # c4-highmem-8-lssd, c3d-highmem-8-lssd
+   # object_storage_tier = "standard"            # "high_performance": Anywhere Cache, read below first
+   # telemetry_destination = "google_cloud"      # "in_cluster", "otlp", "remote_write" or "none"
+   ```
+
+   | Variable | Default | What it does |
+   |---|---|---|
+   | `project` | required | Google Cloud project id. |
+   | `operator_cidr` | required | With `api_authorized_cidrs`, the only range that reaches the Kubernetes API; also the admin UI's with `rest_ui_public`. |
+   | `flightsql_allowed_cidrs` | `[]` | Who reaches 31338 and 9494. Empty: nobody outside the cluster. |
+   | `api_authorized_cidrs` | `[]` | More ranges allowed on the Kubernetes API, for example a CI runner's. |
+   | `region` / `zone` | `europe-west1` / `<region>-b` | The zone holds the cluster and its node pools, and the Anywhere Cache. It must offer `query_machine_type`. |
+   | `name_prefix` | `qod-gke` | Prefix of every resource name. |
+   | `release_channel` | `REGULAR` | GKE release channel. |
+   | `system_machine_type` / `system_node_count` | `e2-standard-4` / `2` | The managers, the collector and GKE's own pods. |
+   | `query_machine_type` / `query_node_count` | `c3-standard-4-lssd` / `1` | 4 vCPU, 16 GB, one 375 GiB local SSD: enough for one query pod with the default 8 GiB. For real workloads: `c4-highmem-8-lssd`, `c3d-highmem-8-lssd`, or `n2-highmem-16` with `query_local_ssd_count = 2`. |
+   | `query_local_ssd_count` | `1` | The count the `-lssd` type carries. |
+   | `db_tier` / `db_max_connections` | `db-custom-2-7680` / `400` | Cloud SQL tier; query pods hold their own catalog connections. |
+   | `object_storage_tier` | `standard` | `high_performance`: an Anywhere Cache in front of the bucket. |
+   | `deletion_protection` | `true` | Refuses to destroy the cluster and Cloud SQL. |
+   | `qod_version` | `0.16.1` | QoD chart and images. |
+   | `manager_replicas` | `2` | Managers in HA mode. |
+   | `admin_password` | empty | At least 12 characters. Empty: generated; read it with `admin_password_command`. |
+   | `query_default_cpu` / `query_default_memory` | `2` / `8Gi` | Requests of a query pod that declares none. |
+   | `rest_ui_public` | `false` | Exposes 20900 to `operator_cidr`. False: `kubectl port-forward`. |
+   | `telemetry_destination` | `google_cloud` | `in_cluster`, `otlp`, `remote_write` or `none`. |
+
+2. Create the stack:
+
+   ```bash
+   terraform init
+   terraform apply
+   ```
+
+   Plan for about 20 minutes; Cloud SQL is the slowest part. The validation run took about 10: cluster 3m45s, node pools 1m45s, Cloud SQL 4m47s in parallel, QoD release 51s. The cluster needs GKE 1.36.4-gke.1469000 or later, which the `REGULAR` channel served on 2026-12-02; on an older version the create fails, so use the `RAPID` channel or wait.
+
+#### First use on GKE
+
+`kubeconfig_command` writes `./kubeconfig` in the stack directory, never `~/.kube/config`. Then read the admin password from its Secret:
+
+```bash
+eval "$(terraform output -raw kubeconfig_command)"
+export KUBECONFIG=$PWD/kubeconfig
+kubectl -n qod get pods
+
+ADMIN_PASSWORD=$(eval "$(terraform output -raw admin_password_command)")
+```
+
+Create a tenant, a database and a pool from a manager pod. The user is `admin`.
+
+```bash
+POD=$(kubectl -n qod get pod -l app.kubernetes.io/name=quack-on-demand -o jsonpath='{.items[0].metadata.name}')
+# One pod for every call: qod login keeps its session in that pod.
+echo "$ADMIN_PASSWORD" | kubectl -n qod exec -i "$POD" -- qod login --url http://127.0.0.1:20900 --password-stdin
+kubectl -n qod exec -i "$POD" -- qod tenant create acme --display-name Acme
+kubectl -n qod exec -i "$POD" -- qod database create --tenant acme --name lake
+kubectl -n qod exec -i "$POD" -- qod pool create --tenant acme --db acme_lake --pool bi --size 1 --dual 1
+```
+
+The first query pod pulls its image: the pool answers after a minute or two. The admin UI is behind a port-forward: run `$(terraform output -raw admin_ui_command)`, then open `http://127.0.0.1:20900/ui/`.
+
+**Flight SQL.** The manager image has no ADBC driver, so `qod sql` runs on your machine. Log in through the port-forward; `qod sql` then reaches the load balancer, `lb_address`, from an address in `flightsql_allowed_cidrs`.
+
+```bash
+eval "$(terraform output -raw admin_ui_command)" &       # port-forward 20900
+sleep 3
+qod login --url http://127.0.0.1:20900 --password-stdin <<< "$ADMIN_PASSWORD"
+echo "$ADMIN_PASSWORD" | qod sql --tenant acme --pool bi --superuser "SELECT 42"
+kill %1
+```
+
+**DuckDB** connects through the load balancer on 9494 and pins the self-signed certificate:
+
+```bash
+terraform output -raw lb_address
+terraform output -raw tls_cert_pem | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
+```
+
+```sql
+ATTACH 'quack:<lb_address>:9494' AS qod (TYPE quack,
+  TOKEN 'tenant=acme&pool=bi&user=admin&password=<password>&superuser=true',
+  SSL_FINGERPRINT '<fingerprint>');
+```
+
+**Pin pools to the query nodes.** Query pods run on the system pool until their pool's cohort carries a placement. The `query_pool_placement` output is the placement of the query pool:
+
+```bash
+terraform output -raw query_pool_placement      # the placement block
+kubectl -n qod exec "$POD" -- qod manifest export > manifest.yaml
+# under the pool, add:
+#   cohorts:
+#     - placement: <the block above>
+#       distribution: { writeonly: 0, readonly: 0, dual: 1 }
+kubectl -n qod exec -i "$POD" -- qod manifest import - < manifest.yaml
+```
+
+Query pods declare no `ephemeral-storage` request, so the scheduler does not count the local SSD: size `query_default_memory` and the pool so the spill fits.
+
+#### Warm queries on GCS
+
+QoD 0.16.1 opens every query node with DuckDB's external file cache off, so a query pod reads the Parquet files from the bucket again on every query. On GCS a second reason adds to it: GCS answers authenticated reads with `Cache-Control: private, max-age=0`, which DuckDB 2.0 treats as not reusable unless the cache setting is set explicitly. To keep what a node has read in its memory, set it in the pool's initSql, from the manager pod you logged in to:
+
+```bash
+kubectl -n qod exec "$POD" -- qod pool set-init-sql --tenant acme --db acme_lake --pool bi \
+  --init-sql 'SET enable_external_file_cache = true;'
+```
+
+- Only a superuser can set it: QoD refuses it in a tenant admin's initSql.
+- It takes effect on the pool's next node spawn.
+- The cache is node-wide and keyed by file path. QoD turns it off because one session could then be served bytes that another session's keys fetched. Turn it on for pools whose users read the bucket through QoD's own key, not for pools where users bring their own storage credentials.
+
+Measured on three reads of a 3-million-row table: with the setting, on a `c3-standard-4-lssd` query node, 1165, 808 and 839 ms and 50 cache entries; without it, on an `e2-standard-4` system node, 1498, 1187 and 1089 ms and no entry. The machines differ, so take the gap as a rough indication.
+
+#### `high_performance`: Anywhere Cache
+
+`object_storage_tier = "high_performance"` adds an Anywhere Cache (Google now calls it Rapid Cache) on the bucket, in the query pool's zone. Reads from that zone are served from SSD capacity next to the nodes; writes still go to the bucket. Google documents the cache as transparent to applications without naming the XML API or HMAC keys; measured live, QoD's XML API reads signed with the HMAC key are served by the cache (see [Status](#status)). Before choosing it:
+
+- **Creation needs capacity, and can take up to 48 hours.** Google creates the cache when it has capacity in the zone. `terraform apply` waits `anywhere_cache_create_timeout` (default 240 minutes); live, the cache was created in 6 to 15 minutes. If the apply times out, Google keeps creating the cache but Terraform does not record it: import it once it runs, then apply again.
+
+  ```bash
+  gcloud storage buckets anywhere-caches describe "$(terraform output -raw ducklake_bucket)/$(terraform output -raw zone)"
+  terraform import 'google_storage_anywhere_cache.query[0]' "b/$(terraform output -raw ducklake_bucket)/anywhereCaches/$(terraform output -raw zone)"
+  ```
+
+  The Terraform providers reach the cluster with a one-hour access token: an apply that waits long for the cache may need a second `terraform apply` for the Kubernetes resources.
+
+- **Destroy waits about 75 minutes.** The bucket cannot be deleted while it has a cache, and a deleted cache lingers, disabled, for Google's 1-hour grace period, which ran longer when measured (up to about 66 minutes). `terraform destroy` therefore waits 75 minutes (4500 s) between the cache and the bucket. If the bucket delete still fails with "Error trying to delete bucket ... without `force_destroy` set to true" on an empty bucket, the cache is still there: check with `gcloud storage buckets anywhere-caches list gs://<bucket>`, and run `terraform destroy` again once it lists nothing.
+- **Cost.** Cache storage, ingest and operations, on top of the bucket. Within one region the gain is bandwidth and latency, not egress. Check the [Cloud Storage pricing](https://cloud.google.com/storage/pricing) page.
+- **Warm reads.** The cache sits between the nodes and the bucket. A query node still reads the files again on every query while its external file cache is off: see [Warm queries on GCS](#warm-queries-on-gcs).
+- Rapid Bucket (zonal buckets) is not offered: it refuses HMAC keys and XML multipart uploads, which DuckDB needs.
+
+#### Telemetry: Cloud Monitoring and Cloud Logging
+
+With `telemetry_destination = "google_cloud"` (the default):
+
+- **Metrics** go to Cloud Monitoring (Managed Service for Prometheus). Query them in Metrics Explorer with PromQL, starting from `terraform output -raw metrics_query`. Managed Service for Prometheus refuses a selector without an exact metric name (`{job="quack-on-demand"}` alone fails): replace `process_uptime_seconds` in that query by the series you want, for example `pool_nodes`, `node_in_flight` or `flightsql_sessions_active`.
+- **Logs** go to Cloud Logging, log `qod`. Read them with `eval "$(terraform output -raw logs_command)"`, or in Logs Explorer with `logName="projects/<project>/logs/qod" AND resource.labels.namespace_name="qod"`. GKE's own events for the namespace are in `logs/events`.
+- The collector's Kubernetes service account holds `roles/monitoring.metricWriter` and `roles/logging.logWriter` through direct principal IAM (`terraform output collector_principal`). If your organization's policy refuses `principal://` members, bind those roles to a Google service account instead, allow the collector to impersonate it (`roles/iam.workloadIdentityUser`), and pass `telemetry_service_account_annotations = { "iam.gke.io/gcp-service-account" = "<gsa email>" }` to the module.
+- That principal names the project's workload identity pool, the namespace and the Kubernetes service account, not the cluster. Two stacks in one project with the same `namespace` share it, and destroying one removes the other's telemetry roles: give each stack in a project its own `namespace`.
+
+With `in_cluster`, Prometheus, Loki and Grafana run in the cluster on `standard-rwo` volumes: `$(terraform output -raw grafana_command)`, then `http://127.0.0.1:3000`, user `admin`, password from `grafana_password_command`. For the QoD metrics themselves, see [Observability](./observability.md).
+
+#### Tear down the GKE stack
+
+```bash
+terraform apply -var deletion_protection=false         # the cluster and Cloud SQL
+eval "$(terraform output -raw empty_bucket_command)"   # deletes every DuckLake file
+terraform destroy -var deletion_protection=false
+```
+
+The QoD release and its load balancers go first, then the node pools, the cluster, Cloud SQL, the bucket and the network. With `high_performance` the destroy waits 75 minutes between the cache and the bucket. Cloud SQL keeps the instance name reserved for a week; the random suffix lets you apply again at once.
+
 ### Status
 
 **Single node.** `terraform validate` and `terraform test` (10 runs against mock providers, covering the setup options and the input guards) pass.
@@ -458,3 +704,19 @@ Not yet run on a real project: `ducklake_storage = "s3"` (including DuckDB's obj
 **Fleet.** `terraform validate` and `terraform test` (11 runs against mock providers, covering the topology rules, both network modes, the REST listener and the input guards) pass. No real `terraform apply` has been run. Unverified until one: fleet HA end to end on Google Cloud (heartbeats through the local proxy, node verdict calls between VMs, leader failover behind the passthrough load balancer), the load balancer health check against `/health` on every replica, DuckDB's object deletes against GCS, and local SSD discovery.
 
 Treat the single node as validated for the one setup above, and the fleet as ready for a first real apply, not as a validated production deployment.
+
+**GKE.** `terraform validate` and `terraform test` (mocked providers) pass. The stack's live test, `tests/smoke.sh`, creates the whole stack in a project, runs its checks, destroys it and lists what is left. It passed on 2026-12-02 in europe-west1-b with `object_storage_tier = "standard"` (GKE 1.36.4-gke.2377000, `REGULAR` channel, Dataplane V2), in about 25 minutes from apply to the end of teardown:
+
+| Item | Result |
+|---|---|
+| Apply | about 10 minutes: cluster 3m45s, node pools 1m45s, Cloud SQL 4m47s (in parallel), QoD release 51s |
+| Managers' Kubernetes API egress | the control plane's private endpoint and the ClusterIP, each as a /32, on 443 |
+| Query nodes | `c3-standard-4-lssd`, ephemeral storage on local SSD (about 281 GiB allocatable) |
+| Flight SQL and DuckDB over Quack with TLS, through the load balancer | passed |
+| Cloud Monitoring, Cloud Logging | QoD series and logs at the first poll; the collector's direct principal IAM was enough |
+| Pool placement | a pool created with the `query_pool_placement` cohort ran on the query node and read from GCS |
+| DuckLake maintenance deletes on GCS | `ducklake_cleanup_old_files` deleted 3 of 3 files through the S3 batch delete of the XML API |
+| Warm reads | see [Warm queries on GCS](#warm-queries-on-gcs) |
+| Failover, allow-list, teardown | queries served with one manager left; a range without the client refused TLS at once; nothing left after destroy |
+
+`high_performance` was applied twice. The Anywhere Cache was created in 15 and 6 minutes, and the cluster checks passed as in the standard run up to the warm reads. The cache then served QoD's reads in europe-west1-b: Cloud Storage's `anywhere_cache/request_count` metric for the bucket counted 150 `ReadObject` hits and 25 misses, all XML API requests signed with the HMAC key. That run stopped on a check of the smoke test itself (since fixed), so DuckLake maintenance, failover and the allow-list ran in the standard run only. Its destroys measured the grace period behind the 75-minute wait.
