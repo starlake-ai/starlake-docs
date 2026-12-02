@@ -1,22 +1,23 @@
 ---
 id: deploy-cloud-azure
-title: "Azure: single node and fleet with Terraform"
+title: "Azure: single node, fleet and AKS with Terraform"
 sidebar_label: Azure
-description: "Deploy quack-on-demand on Microsoft Azure with Terraform: one VM with Flexible Server and Blob Storage, or a fleet of VMs with active-active managers behind a Standard load balancer."
-keywords: ["azure", "terraform", "duckdb azure", "azure blob storage", "postgresql flexible server", "azure load balancer", "fleet", "single node", "duckdb deployment"]
+description: "Deploy quack-on-demand on Microsoft Azure with Terraform: one VM with Flexible Server and Blob Storage, a fleet of VMs with active-active managers behind a Standard load balancer, or an AKS cluster with the QoD Helm chart, Workload Identity and Azure Monitor."
+keywords: ["azure", "terraform", "duckdb azure", "azure blob storage", "postgresql flexible server", "azure load balancer", "fleet", "single node", "duckdb deployment", "aks", "kubernetes", "helm", "workload identity", "azure monitor", "application insights"]
 ---
 
 Audience: platform engineer who deploys on Microsoft Azure and wants QoD running from one `terraform apply`.
-Scenario: either one Azure VM (the single node), or several VMs that each run a quack node, with two or more of them also running a manager behind an Azure Standard load balancer (the fleet).
+Scenario: one Azure VM (the single node); several VMs that each run a quack node, with two or more of them also running a manager behind an Azure Standard load balancer (the fleet); or an AKS cluster where two managers start one pod per quack node (Kubernetes).
 
-Both shapes run the pinned `starlakeai/quack-on-demand` Docker image under systemd, on the host network of Ubuntu 24.04 VMs. There is no Kubernetes. One `terraform apply` creates the network, the catalog database, the object storage and the VMs, and cloud-init starts QoD on first boot.
+The single node and the fleet run the pinned `starlakeai/quack-on-demand` Docker image under systemd, on the host network of Ubuntu 24.04 VMs, with no Kubernetes. One `terraform apply` creates the network, the catalog database, the object storage and the VMs, and cloud-init starts QoD on first boot. The AKS stack creates the cluster and the same kind of catalog and storage, then installs the published QoD Helm chart; see [Kubernetes deployment](./deploy-kubernetes.md) for the runtime.
 
 The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/azure) repository, folder `terraform/azure/`:
 
 | Folder | What it is |
 |---|---|
-| `single-node/` | The single node stack (run Terraform here) |
-| `fleet/` | The fleet stack (run Terraform here) |
+| [`single-node/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/azure/single-node) | The single node stack (run Terraform here) |
+| [`fleet/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/azure/fleet) | The fleet stack (run Terraform here) |
+| [`kubernetes/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/azure/kubernetes) | The AKS stack (run Terraform here). It installs QoD with the shared module [`terraform/modules/qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes) |
 | `modules/` | `network`, `postgres`, `storage`, `instance` (shared), `fleet-vm` and `fleet-lb` (fleet only) |
 
 For what the fleet runtime does inside QoD (joining, approval, scheduling), see [Fleet deployment](./deploy-fleet.md). For the same layout without Terraform, see [Single-server production deployment](./deploy-single-server.md).
@@ -161,6 +162,64 @@ For QoD's own hardening (node enforcement, local files, init SQL), see [Hardenin
 
 Both stacks sign Blob Storage with the account's connection string (`QOD_AZURE_CONNECTION_STRING`). QoD can also sign with the VM's managed identity (`QOD_AZURE_CREDENTIAL_CHAIN=managed_identity`, `QOD_AZURE_ACCOUNT_NAME`, no connection string), but these stacks drop IMDS traffic from the uid QoD runs as, so that needs the nftables rule changed and a role for the identity: see [Fleet deployment](./deploy-fleet.md#object-store-keys-come-from-the-manager). On AKS, see [Azure Blob with Workload Identity](./deploy-kubernetes.md#azure-blob-with-workload-identity).
 
+### Kubernetes (AKS)
+
+The stack [`terraform/azure/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/azure/kubernetes) creates an AKS cluster, an Azure Database for PostgreSQL Flexible Server, a Blob Storage account and the identities, then installs QoD with the shared module [`qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes). Metrics go to an Azure Monitor workspace (managed Prometheus) and logs to Application Insights. Nothing holds a key: QoD and the collector sign in with Workload Identity. The stack's [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/azure/kubernetes/README.md) is the full reference, with the [full architecture diagram](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/azure/kubernetes/architecture.svg).
+
+```diagram
+title: QoD on AKS, with Flexible Server for the catalogs, Blob Storage for the DuckLake files and Azure Monitor for telemetry
+zones:
+  rg: {label: Resource group, detail: <prefix>-rg}
+  vnet: {label: VNet, detail: 10.42.0.0/16, in: rg}
+  aks: {label: AKS cluster, detail: "CNI Overlay, Cilium", in: vnet}
+  sys: {label: System pool, detail: 2 x Standard_E2ds_v4, in: aks}
+  query: {label: Query pool, detail: "1 x Standard_E4ds_v4, tainted", in: aks}
+  pgsub: {label: PostgreSQL subnet, detail: "10.42.2.0/24, delegated", in: vnet}
+nodes:
+  clients: {label: SQL clients, detail: flightsql_allowed_cidrs, kind: client}
+  op: {label: Operator, detail: [operator_cidr, through the AKS API], kind: person}
+  lb: {label: Azure Standard LB, detail: [Service qod-client, keeps the client IP], kind: balancer, in: rg}
+  mgr: {label: QoD managers, detail: [2 replicas, HA], kind: service, accent: true, in: sys}
+  pods: {label: Query pods, detail: [one DuckDB node each, spill on the ephemeral OS disk], kind: service, accent: true, in: query}
+  otel: {label: OTel Collector, detail: [DaemonSet, Workload Identity], kind: metrics, in: aks}
+  pg: {label: Flexible Server PostgreSQL 16, detail: [private access only, TLS required], kind: database, in: pgsub}
+  blob: {label: Storage account, detail: [container ducklake, shared keys off], kind: bucket, in: rg}
+  amw: {label: Azure Monitor workspace, detail: managed Prometheus, kind: metrics, in: rg}
+  appi: {label: Application Insights, detail: Log Analytics workspace, kind: metrics, in: rg}
+edges:
+  - "clients -> lb: 31338, 9494 Flight SQL, Quack, TLS"
+  - "lb -> mgr"
+  - "op -> mgr: 20900 kubectl port-forward"
+  - "mgr -> pods: 8080 started through the API"
+  - "mgr -> pg: 5432"
+  - "pods -> pg: 5432"
+  - "pods -> blob: 443 az://ducklake/qod/, Workload Identity"
+  - "otel -> amw: remote write"
+  - "otel -> appi: logs"
+```
+
+What the stack creates, with the defaults:
+
+| Part | Resources and defaults |
+|---|---|
+| Network | Resource group `<prefix>-rg` (`name_prefix`, default `qodaks`), VNet `10.42.0.0/16` (`vnet_cidr`) with a node subnet `10.42.1.0/24` and a PostgreSQL subnet `10.42.2.0/24` delegated to Flexible Server. |
+| Cluster | AKS, Free tier (`aks_sku_tier`), the region's default Kubernetes version. Azure CNI Overlay powered by Cilium, which enforces NetworkPolicy. OIDC issuer and Workload Identity on. The API server accepts `operator_cidr` and `api_server_extra_cidrs` only. |
+| System pool | 2 x `Standard_E2ds_v4` (2 vCPU, 16 GiB; `system_vm_size`, `system_node_count`): the AKS add-ons and the two managers. |
+| Query pool | 1 x `Standard_E4ds_v4` (4 vCPU, 32 GiB; `query_vm_size`, `query_node_count`) on an ephemeral OS disk, tainted `qod.starlake.ai/query=true:NoSchedule`. The kubelet, and with it the query pods' spill directory (an emptyDir), sit on the VM's local cache or temp disk instead of a remote managed disk. |
+| Catalog | Flexible Server PostgreSQL 16, `GP_Standard_D2ds_v5` (`db_sku`, 859 connections, 844 for users), 32 GiB, private access through the delegated subnet and a private DNS zone, no public endpoint, TLS required. QoD connects as the server administrator, which has CREATEDB without SUPERUSER. |
+| DuckLake data | A storage account with shared keys off and a container `ducklake`; data path `az://ducklake/qod/`. `standard`: StorageV2. `high_performance`: Premium block blob. Hierarchical namespace is off on both. |
+| Identities | Managed identity `<prefix>-qod` with Storage Blob Data Contributor on the container, and `<prefix>-otel` with Monitoring Metrics Publisher on the telemetry targets, each with a federated credential for its Kubernetes service account. |
+| QoD | The QoD 0.16.1 Helm chart (`qod_version`), 2 managers in HA (`manager_replicas`), TLS on Flight SQL and Quack, the chart's and the module's NetworkPolicies. |
+| Telemetry | `azure_monitor` (default): an Azure Monitor workspace, a Log Analytics workspace and Application Insights, fed by an OpenTelemetry Collector DaemonSet. |
+
+Security, as the stack sets it:
+
+- **Clients**: nothing is reachable from outside until `flightsql_allowed_cidrs` is set. The client load balancer's allow-list becomes an NSG rule, and the client IP is kept (`externalTrafficPolicy: Local`), so the NetworkPolicies filter on it too. 20900 stays behind `kubectl port-forward` unless `rest_ui_public`.
+- **Kubernetes API**: authorized IP ranges, `operator_cidr` and `api_server_extra_cidrs`. The kubeconfig uses the cluster's local accounts (client certificates).
+- **No keys**: no storage key and no telemetry key. QoD's query pods get an Entra token through Workload Identity: the managers' service account carries `azure.workload.identity/client-id`, and the query pods share it. Application Insights has local auth off, so its connection string admits nothing by itself.
+- **Catalog**: no public endpoint; the pods' PostgreSQL egress is narrowed to the delegated subnet. QoD's clients negotiate TLS but do not verify the server certificate.
+- **Secrets**: Terraform state holds the PostgreSQL password, the TLS key and the cluster's `kube_config` (a cluster-admin client certificate and key), and so does the `kubeconfig` file that `kubeconfig_command` writes (git ignores it). Keep the state in an encrypted remote backend for team use.
+
 ## How to
 
 ### Prerequisites
@@ -178,6 +237,8 @@ export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 ```
 
 Quotas: the default single node needs 4 vCPUs of the DSv5 family in the region, the default fleet 12 (three `Standard_D4s_v5`). Check your regional vCPU quota before applying, especially for L-series sizes. The stacks do not check quotas.
+
+The AKS stack has prerequisites of its own: see [Deploy on Kubernetes (AKS)](#deploy-on-kubernetes-aks).
 
 ### Deploy a single node
 
@@ -367,6 +428,183 @@ terraform destroy
 - **The data disk is destroyed** (local modes), with no snapshot.
 - **Resources you added block it.** The azurerm provider refuses by default to delete a resource group that still holds resources outside the Terraform state. Keep your own snapshots in another resource group, or delete them before `terraform destroy`.
 
+### Deploy on Kubernetes (AKS)
+
+The stack is [`terraform/azure/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/azure/kubernetes); its [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/azure/kubernetes/README.md) lists every variable and output, and its troubleshooting.
+
+#### AKS prerequisites
+
+- Terraform 1.12 or later, the Azure CLI, and kubectl.
+- `az login`, and the subscription in `ARM_SUBSCRIPTION_ID`, as for the other stacks.
+- **Rights to create role assignments.** The stack grants roles to its identities: Network Contributor on the node subnet, Storage Blob Data Contributor on the container, Monitoring Metrics Publisher on the telemetry targets. Contributor alone is not enough: use Owner, or Contributor plus User Access Administrator (or Role Based Access Control Administrator) on the subscription.
+- **The `Microsoft.Monitor` resource provider.** azurerm registers the common providers; register the Azure Monitor workspace's provider once per subscription, or the apply fails with `MissingSubscriptionRegistration`:
+
+  ```bash
+  az provider register --namespace Microsoft.Monitor --wait
+  ```
+
+- **Quota.** The defaults need 8 vCPU of the Standard EDSv4 family, 10 while the system pool upgrades (one surge node), and about 12 while a pool is rotated through its temporary pool, which happens when you change a property that recreates its nodes. A new pay-as-you-go subscription often has 10 regional vCPU and 0 for some families (DSv5 among them). Check before applying, and raise the quota in the portal (Quotas, Compute) if needed:
+
+  ```bash
+  az vm list-usage --location francecentral \
+    --query "[?name.value=='cores' || name.value=='standardEDSv4Family'].{name:name.localizedValue, used:currentValue, limit:limit}" -o table
+  ```
+
+- **Your address in `operator_cidr`.** The API server accepts only `operator_cidr` and `api_server_extra_cidrs`, and Terraform's kubernetes and helm providers talk to it directly: run Terraform from one of those ranges. A CI runner needs its egress IP in `api_server_extra_cidrs`.
+
+#### Configure and apply
+
+1. Go to the stack and write the tfvars:
+
+   ```bash
+   cd qod-deployment/terraform/azure/kubernetes
+   cp terraform.tfvars.example terraform.tfvars
+   ```
+
+   ```hcl
+   # Your range. The AKS API server accepts it (Terraform and kubectl run from it).
+   operator_cidr = "203.0.113.4/32"
+
+   # Who may reach Flight SQL (31338) and DuckDB quack: (9494). Empty = nobody.
+   flightsql_allowed_cidrs = ["198.51.100.0/24"]
+
+   location = "francecentral"
+   # api_server_extra_cidrs = ["198.51.100.7/32"]   # a CI runner, a bastion
+   # query_vm_size          = "Standard_E4ds_v4"    # production: Standard_E8ds_v6, Standard_L8s_v3
+   # db_sku                 = "GP_Standard_D2ds_v5" # B_Standard_B2s where Burstable is offered
+   # object_storage_tier    = "standard"            # "high_performance": Premium block blob
+   # telemetry_destination  = "azure_monitor"       # "in_cluster", "otlp", "remote_write" or "none"
+   ```
+
+   | Variable | Default | What it does |
+   |---|---|---|
+   | `operator_cidr` | required | With `api_server_extra_cidrs`, the only ranges the API server accepts; also the admin UI's with `rest_ui_public`. |
+   | `flightsql_allowed_cidrs` | `[]` | Who reaches 31338 and 9494. Empty: nobody. |
+   | `location` | `francecentral` | Azure region. |
+   | `name_prefix` | `qodaks` | Prefix of every name; resource group `<prefix>-rg`. |
+   | `api_server_extra_cidrs` | `[]` | More ranges allowed on the API server. |
+   | `kubernetes_version` | `null` | The region's default. |
+   | `aks_sku_tier` | `Free` | `Standard` adds the API server uptime SLA. |
+   | `system_vm_size` / `system_node_count` | `Standard_E2ds_v4` / `2` | Production: 2 or 3 x `Standard_E4ds_v5` or `_v6`. |
+   | `query_vm_size` / `query_node_count` | `Standard_E4ds_v4` / `1` | Production: `Standard_E8ds_v6` or `Standard_L8s_v3` and up. |
+   | `query_os_disk_size_gb` | `100` | Must fit the size's cache or temp disk. |
+   | `query_kubelet_disk_type` | `OS` | `Temporary` moves the kubelet to the temp disk. |
+   | `db_sku` | `GP_Standard_D2ds_v5` | Flexible Server SKU; see below. |
+   | `object_storage_tier` | `standard` | `high_performance`: a Premium block blob account. |
+   | `storage_replication_type` | `LRS` | Or `ZRS`, for production. |
+   | `qod_version` | `0.16.1` | QoD chart and images. |
+   | `manager_replicas` | `2` | Managers in HA mode. |
+   | `admin_password` | empty | Empty: generated; read it with `admin_password_command`. |
+   | `query_default_cpu` / `query_default_memory` | `1` / `4Gi` | Requests of a query pod that declares none: three fit on the default query node. |
+   | `rest_ui_public` | `false` | Opens 20900 to `operator_cidr` through a second load balancer. |
+   | `telemetry_destination` | `azure_monitor` | `in_cluster`, `otlp`, `remote_write` or `none`. |
+   | `monitoring_reader_ids` | `[]` | Entra object ids granted Monitoring Data Reader, to query the metrics. |
+
+   **The catalog SKU.** The default, `GP_Standard_D2ds_v5`, allows 859 connections, 844 of them for users (Azure reserves 15). Where Azure allows Burstable in your subscription and region, `B_Standard_B2s` costs less and allows 429 connections, 414 for users. Some subscriptions cannot create Burstable SKUs in francecentral even though `az postgres flexible-server list-skus` lists them: the create fails with `SkuNotAvailable`, so keep a General Purpose SKU there. `B_Standard_B1ms` (35 user connections) is too few for the managers plus one catalog connection per query pod.
+
+2. Create the stack. It takes about 20 minutes: the cluster and the Flexible Server in parallel, then QoD.
+
+   ```bash
+   terraform init
+   terraform apply
+   ```
+
+   If the first apply fails creating the cluster with a permission error on the node subnet, the control plane's Network Contributor role had not propagated yet: run `terraform apply` again.
+
+With the defaults in francecentral, the stack costs about USD 670 a month, or USD 0.90 an hour, at pay-as-you-go list prices per the stack's README: about 245 for the system pool, 245 for the query pool, 155 for the Flexible Server and 25 for the load balancer and public IPs, plus usage. `B_Standard_B2s`, where allowed, lowers the Flexible Server line.
+
+#### First use on AKS
+
+`kubeconfig_command` writes `./kubeconfig` in the stack directory, never `~/.kube/config`. Then read the admin password from its Secret:
+
+```bash
+$(terraform output -raw kubeconfig_command)
+export KUBECONFIG=$PWD/kubeconfig
+kubectl -n qod get pods
+
+ADMIN_PASSWORD=$(eval "$(terraform output -raw admin_password_command)")
+```
+
+Create a tenant, a database and a pool from a manager pod. The user is `admin`.
+
+```bash
+POD=$(kubectl -n qod get pod -l app.kubernetes.io/name=quack-on-demand -o jsonpath='{.items[0].metadata.name}')
+# One pod for every call: qod login keeps its session in that pod.
+echo "$ADMIN_PASSWORD" | kubectl -n qod exec -i "$POD" -- qod login --url http://127.0.0.1:20900 --password-stdin
+kubectl -n qod exec -i "$POD" -- qod tenant create acme --display-name Acme
+kubectl -n qod exec -i "$POD" -- qod database create --tenant acme --name lake
+kubectl -n qod exec -i "$POD" -- qod pool create --tenant acme --db acme_lake --pool bi --size 1 --dual 1
+```
+
+The first query pod pulls its image: the pool answers after a minute or two. A new role assignment can take up to 30 minutes to apply: until then the first statement that writes data may fail with `AuthorizationPermissionMismatch` (403); retry it. The admin UI is behind a port-forward: run `$(terraform output -raw admin_ui_command)`, then open `http://127.0.0.1:20900/ui/`.
+
+**Flight SQL.** The manager image has no ADBC driver, so `qod sql` runs on your machine. Log in through the port-forward; `qod sql` then reaches the load balancer, `lb_address`, from an address in `flightsql_allowed_cidrs`.
+
+```bash
+eval "$(terraform output -raw admin_ui_command)" &       # port-forward 20900
+sleep 3
+qod login --url http://127.0.0.1:20900 --password-stdin <<< "$ADMIN_PASSWORD"
+echo "$ADMIN_PASSWORD" | qod sql --tenant acme --pool bi --superuser "SELECT 42"
+kill %1
+```
+
+**DuckDB** connects through the load balancer on 9494 and pins the self-signed certificate:
+
+```bash
+terraform output -raw lb_address
+terraform output -raw tls_cert_pem | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
+```
+
+```sql
+ATTACH 'quack:<lb_address>:9494' AS qod (TYPE quack,
+  TOKEN 'tenant=acme&pool=bi&user=admin&password=<password>&superuser=true',
+  SSL_FINGERPRINT '<fingerprint>');
+```
+
+**Pin pools to the query pool.** The query pool is tainted: query pods land there only when their pool's cohort placement says so, and run on the system nodes otherwise. The `query_pool_placement` output is that placement:
+
+```bash
+terraform output -raw query_pool_placement      # the placement block
+kubectl -n qod exec "$POD" -- qod manifest export > manifest.yaml
+# under the pool, add:
+#   cohorts:
+#     - placement: <the block above>
+#       distribution: { writeonly: 0, readonly: 0, dual: 1 }
+kubectl -n qod exec -i "$POD" -- qod manifest import - < manifest.yaml
+```
+
+On v6 sizes with local NVMe (`Standard_E8ds_v6`, `Standard_D8ds_v6`) the ephemeral OS disk, and the spill with it, is on NVMe. L-series NVMe data disks are not used by the spill without custom node setup.
+
+**Warm queries.** QoD 0.16.1 opens every query node with DuckDB's external file cache off, so a query pod reads the Parquet files from Blob Storage again on every query. Only a superuser can turn the cache on, per pool, through its initSql; see [Warm queries on GCS](./deploy-cloud-gcp.md#warm-queries-on-gcs) for the command and the trade-off.
+
+#### `high_performance`: Premium block blob
+
+`object_storage_tier = "high_performance"` creates the storage account as a Premium block blob account (`BlockBlobStorage`) instead of StorageV2: lower latency and a lower transaction price, a higher price per GB, and no access tiers. QoD reaches it the same way, `az://ducklake/qod/` through the Blob API with Workload Identity, so nothing else changes. Check that your region offers `ZRS` for Premium before you set `storage_replication_type = "ZRS"`.
+
+#### Telemetry: Azure Monitor and Application Insights
+
+With `telemetry_destination = "azure_monitor"` (the default):
+
+- **Metrics** go to the Azure Monitor workspace through Prometheus remote write. Query them with PromQL at `prometheus_query_endpoint`, after granting yourself Monitoring Data Reader through `monitoring_reader_ids`, or add the workspace as a data source in Azure Managed Grafana and import QoD's [dashboard](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes/dashboards).
+- **Logs** go to Application Insights, stored in the Log Analytics workspace:
+
+  ```bash
+  az monitor log-analytics query --workspace "$(terraform output -raw log_analytics_workspace_id)" \
+    --analytics-query "AppTraces | where TimeGenerated > ago(1h) | take 20" -o table
+  ```
+
+- The collector signs both with its own identity, which holds Monitoring Metrics Publisher on the workspace's data collection rule and on Application Insights. Right after apply, the role assignments can take up to 30 minutes to apply: no metrics until then.
+
+With `in_cluster`, Prometheus, Loki and Grafana run in the cluster on `managed-csi` volumes: `$(terraform output -raw grafana_command)`, then `http://127.0.0.1:3000`, user `admin`, password from `grafana_password_command`. For the QoD metrics themselves, see [Observability](./observability.md).
+
+#### Tear down the AKS stack
+
+```bash
+terraform destroy
+```
+
+The module's LoadBalancer Services go first, while the nodes still run, so the Azure load balancer rules and public IPs are released before the cluster. The resource group goes last, with anything Azure added to it (the Application Insights Smart Detection action group). The Flexible Server, its catalogs, the storage account and its blobs are deleted with it.
+
 ### Status
 
 On Azure, both stacks are tested only without a cloud:
@@ -381,4 +619,19 @@ No `terraform apply` has been run on a real Azure subscription. Unverified until
 | Single node | Data disk device paths (`/dev/disk/azure/scsi1/lun0`, `/dev/disk/azure/data/by-lun/0`), scratch disk detection, Flexible Server private access, NAT gateway egress, the Docker daemon settings |
 | Fleet | Fleet join and HA handover, HAProxy's `/health` checks against the managers, the load balancer probe and SSH NAT rule, scratch disk detection |
 
-What has been verified elsewhere applies to the QoD image, not to the Azure resources: on 2026-11-25 a real single-node run of the GCP twin of this stack (QoD 0.14.2) booted QoD, mounted its data disk at `/srv/qod-data`, and passed the [First use](#first-use) sequence from a laptop over FlightSQL. Treat the Azure stacks as ready for a first real apply, not as a validated production deployment.
+What has been verified elsewhere applies to the QoD image, not to the Azure resources: on 2026-11-25 a real single-node run of the GCP twin of this stack (QoD 0.14.2) booted QoD, mounted its data disk at `/srv/qod-data`, and passed the [First use](#first-use) sequence from a laptop over FlightSQL. Treat the single-node and fleet stacks as ready for a first real apply, not as a validated production deployment.
+
+**AKS.** `terraform test` runs against mocked providers. The stack's live test, `tests/smoke.sh`, applies the stack in a subscription, runs its checks and destroys it. A run on 2026-12-02 in francecentral, with `object_storage_tier = "standard"`, proved:
+
+| Item | Result |
+|---|---|
+| Apply, both managers ready | passed |
+| Managers' Kubernetes API egress | the module default kept, the instance metadata address excluded |
+| Flight SQL creates and counts a table, and DuckDB over Quack with TLS, through the load balancer | passed |
+| Workload Identity | the query pods carry a federated token; Blob writes signed with Entra ID show in the storage account's metrics; no storage key |
+| PostgreSQL egress | narrowed to the delegated subnet |
+| Query pool | ephemeral OS disk; a pool placed with `query_pool_placement` runs there and reads its table from Blob |
+| Metrics in the Azure Monitor workspace, logs in Application Insights | checked by hand during the run: QoD series at the workspace's PromQL endpoint, QoD log rows in `AppTraces` |
+| Teardown | no resource group of the stack left (the stack's, its `MC_` and `MA_` groups) |
+
+That run stopped before the failover, Pod Security and allow-list checks, so those are not yet proven on this stack, and neither is the `high_performance` tier (Premium block blob).
