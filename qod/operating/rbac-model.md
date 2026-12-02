@@ -293,15 +293,20 @@ Column policies restrict *which columns* a role sees; row policies restrict *whi
 
 ### Data model
 
-Policies live in `qodstate_role_row_policy` (one row per `(role, catalog, schema, table)`) and attach to roles only; users inherit them through the same role-membership graph as table permissions.
+Policies live in `qodstate_role_row_policy` and attach to roles only; users inherit them through the same role-membership graph as table permissions. Like PostgreSQL's `CREATE POLICY`, each policy is named and covers a command.
 
 | Column | Meaning |
 |---|---|
-| `role_id`        | The role that carries the policy. |
+| `name`           | The policy's name, unique per tenant and table (below). Not blank, at most 128 characters, no control character. |
+| `role_id`        | The role that carries the policy. A policy can move to another role of the same tenant. |
 | `catalog_name` / `schema_name` / `table_name` | The protected base table. `*` wildcards work the same way as for table permissions, including tenant scoping on `catalog_name`. A `table_name = '*'` policy filters every base table of the schemas it covers - useful for a tenant-id predicate that should apply everywhere. |
-| `predicate_sql`  | A boolean SQL expression that admits a row when it evaluates true. May embed identity-substitution tokens (see below). Validated at create time. |
+| `command`        | `ALL` (the default) or `SELECT`. Today both filter what a read returns. `INSERT`, `UPDATE` and `DELETE` are refused until governed writes ship. |
+| `predicate_sql`  | The `USING` expression: a boolean SQL expression that admits a row when it evaluates true. May embed identity-substitution tokens (see below). Validated at create time. |
+| `with_check_sql` | Reserved for governed writes; a `WITH CHECK` clause is refused today. |
 
-`UNIQUE (role_id, catalog_name, schema_name, table_name)` so updates replace in place; a role carries at most one predicate per exact table tuple (a wildcard policy and a specific-table policy are different tuples and both apply). `ON DELETE CASCADE from qodstate_role` so dropping a role drops its policies.
+A name is unique per tenant and table (the exact `(catalog, schema, table)` tuple, so a wildcard policy and a specific-table policy may share a name), whatever role holds it. Names compare as DuckDB binds identifiers: ASCII letters fold case, other letters do not. A role may hold several policies on one table; they combine with `OR`, like the policies of different roles. `ON DELETE CASCADE from qodstate_role` so dropping a role drops its policies.
+
+Policies stored before named policies were introduced were each named `<role>_all` on upgrade (the role name lowercased, control characters as `_`, cut to 50 characters), then `<role>_all_2`, `<role>_all_3` on a clash within one table, and became `FOR ALL`.
 
 ### How a row policy is applied
 
@@ -350,7 +355,7 @@ Typical predicates:
 
 ### Combining policies
 
-A principal sees a row if **any** matching policy admits it: predicates are combined with `OR` (permissive union). When role A filters `customer` by `region = 'eu'` and role B filters it by `tier = 'gold'`, a user holding both sees the rows where `(region = 'eu') OR (tier = 'gold')`. This makes additional roles strictly *widen* visibility, matching the additive nature of the rest of the RBAC model. A table with no matching policy for the principal is left unfiltered (the node decides whether the principal may read it at all): a row policy never turns a table grant into default-deny.
+A principal sees a row if **any** matching policy admits it: predicates are combined with `OR` (permissive union), whether the policies belong to one role or several. When role A filters `customer` by `region = 'eu'` and role B filters it by `tier = 'gold'`, a user holding both sees the rows where `(region = 'eu') OR (tier = 'gold')`. This makes additional roles strictly *widen* visibility, matching the additive nature of the rest of the RBAC model. A table with no matching policy for the principal is left unfiltered (the node decides whether the principal may read it at all): a row policy never turns a table grant into default-deny.
 
 ### When a row policy cannot be applied
 
@@ -373,7 +378,7 @@ When both apply to a table, the node places the row filter on the raw scan and t
 
 ### Authoring
 
-Row policies are administered the same way as column policies: via REST endpoints under `/api/role/row-policy/{create,update,delete,list}`, via the admin UI's "Row policies" tab on the role detail page, via SQL, and via YAML manifest (`rowPolicies` list under each role, each entry a `{catalog, schema, table, predicateSql}` object). The bundled demo manifest (`bootstrap-demo.yaml`) ships an example policy on `acme/analyst/customer` filtering to `c_mktsegment = 'BUILDING'`, so a fresh `LOAD_TPCH=1` boot demonstrates the feature end-to-end: the analyst sees only the BUILDING customers, a superuser sees all of them. `scripts/bench/adbc.sh` is a quick way to diff the two.
+Row policies are administered the same way as column policies: via REST endpoints under `/api/role/row-policy/{create,update,delete,list}`, via the admin UI's "Row policies" tab on the role detail page, via SQL (`CREATE`, `ALTER` and `DROP ROW POLICY`, see [Administer with SQL](../administration/sql-administration.md#row-policies-rls)), via MCP (`create_row_policy`, `update_row_policy`, ...), via the CLI (`qod role row-policy create --name ...`), and via YAML manifest (`rowPolicies` list under each role, each entry a `{name, catalog, schema, table, command, predicateSql}` object). A create names the policy (REST and MCP `name`); a taken name is `409 policy_exists` over REST and `ALREADY_EXISTS` over SQL. An update takes any of `name`, `roleId` and `predicateSql` and leaves the others as they are, so two updates of one policy at once each keep the other's change. A manifest entry without a `name` gets one the way the upgrade named stored policies (`<role>_all`), so manifests exported before named policies still import. The bundled demo manifest (`bootstrap-demo.yaml`) ships an example policy on `acme/analyst/customer` filtering to `c_mktsegment = 'BUILDING'`, so a fresh `LOAD_TPCH=1` boot demonstrates the feature end-to-end: the analyst sees only the BUILDING customers, a superuser sees all of them. `scripts/bench/adbc.sh` is a quick way to diff the two.
 
 ## Policy holders
 

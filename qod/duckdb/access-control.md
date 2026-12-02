@@ -25,11 +25,11 @@ GRANT SELECT ON acme_tpch.tpch1.customer TO ROLE analyst;
 GRANT ROLE analyst TO GROUP finance;
 GRANT CONNECT ON POOL bi TO GROUP finance;
 
-CREATE OR REPLACE ROW POLICY ON acme_tpch.tpch1.orders FOR ROLE analyst
+CREATE ROW POLICY own_region ON acme_tpch.tpch1.orders TO analyst
   USING (region = ${tenantId} OR owner = ${user});
 
 CREATE OR REPLACE COLUMN POLICY ON acme_tpch.tpch1.customer COLUMN c_email
-  FOR ROLE analyst MASK USING (SHA256('<long-random-secret>' || CAST(c_email AS VARCHAR)));
+  TO analyst MASK USING (SHA256('<long-random-secret>' || CAST(c_email AS VARCHAR)));
 ```
 
 Every grant, denial and policy change lands in the audit log. QoD runs as a single Docker container on one node, or on Kubernetes for multi-host fleets.

@@ -505,9 +505,9 @@ GRANT SELECT ON acme_sales.main.orders TO ROLE analyst;
 REVOKE ALL ON acme_sales.main.orders FROM ROLE analyst;
 
 -- Row-level and column-level policies
-CREATE ROW POLICY ON acme_sales.main.orders FOR ROLE analyst
+CREATE ROW POLICY own_region ON acme_sales.main.orders TO analyst
   USING (region = ${tenantId} OR owner = ${user});
-CREATE COLUMN POLICY ON acme_sales.main.customers COLUMN email FOR ROLE analyst
+CREATE COLUMN POLICY ON acme_sales.main.customers COLUMN email TO analyst
   MASK USING (SHA256('<long-random-secret>' || CAST(email AS VARCHAR)));
 
 -- Pool connectivity
