@@ -89,15 +89,35 @@ over FlightSQL).
 ### Row policies (RLS)
 
 ```sql
-CREATE OR REPLACE ROW POLICY ON acme_tpch.tpch1.orders FOR ROLE analyst
+CREATE ROW POLICY own_region ON acme_tpch.tpch1.orders TO analyst
   USING (region = ${tenantId} OR owner = ${user});
 
-DROP ROW POLICY IF EXISTS ON acme_tpch.tpch1.orders FOR ROLE analyst;
+ALTER ROW POLICY own_region ON acme_tpch.tpch1.orders
+  USING (region IN (${tenantId}, 'shared'));             -- change the predicate
+ALTER ROW POLICY own_region ON acme_tpch.tpch1.orders TO auditor;   -- move it to another role
+ALTER ROW POLICY own_region ON acme_tpch.tpch1.orders RENAME TO region_rows;
+
+DROP ROW POLICY IF EXISTS region_rows ON acme_tpch.tpch1.orders;
 ```
 
-Policies are keyed by `(role, catalog, schema, table)`. `OR REPLACE` upserts;
-a plain `CREATE` on an existing key is refused with `ALREADY_EXISTS`. The
-`USING` body passes through the same predicate validator as the REST path:
+Row policies are named, as in PostgreSQL's `CREATE POLICY`:
+`CREATE ROW POLICY <name> ON <table> [FOR ALL | SELECT] TO <role> USING (...)`.
+A name is unique per tenant and table: a `CREATE` naming a taken one is
+refused with `ALREADY_EXISTS`, and there is no `OR REPLACE` for row policies
+(use `ALTER`). Names compare as DuckDB binds identifiers, ASCII letters
+folded and nothing else. A role may hold several policies on one table; they
+combine with `OR` like the policies of different roles.
+
+`FOR` goes between the table and `TO`. `FOR ALL` is the default and
+`FOR SELECT` is accepted; today both filter what a read returns. `FOR INSERT`,
+`FOR UPDATE`, `FOR DELETE` and a `WITH CHECK (...)` clause are parsed and
+refused until governed writes ship. `ALTER ROW POLICY` changes the role
+(`TO`), the predicate (`USING`) or both in one statement, or the name alone
+(`RENAME TO`); it leaves what it does not name as it was. The older form,
+`FOR ROLE <role>` (and `CREATE OR REPLACE ROW POLICY`), is refused with a
+hint naming the new one.
+
+The `USING` body passes through the same predicate validator as the REST path:
 one boolean expression, identity tokens `${user}` / `${tenant}` /
 `${tenantId}` / `${groups}` / `${roles}`, no subqueries, 1024 characters max.
 Comments are not allowed anywhere in an expression body. Dollar-quoted
@@ -107,17 +127,19 @@ Comments are not allowed anywhere in an expression body. Dollar-quoted
 
 ```sql
 CREATE OR REPLACE COLUMN POLICY ON acme_tpch.tpch1.customer COLUMN c_email
-  FOR ROLE analyst MASK USING (SHA256('<long-random-secret>' || CAST(c_email AS VARCHAR)));
+  TO analyst MASK USING (SHA256('<long-random-secret>' || CAST(c_email AS VARCHAR)));
 
 CREATE COLUMN POLICY ON acme_tpch.tpch1.customer COLUMN c_ssn
-  FOR ROLE analyst DENY;
+  TO analyst DENY;
 
 DROP COLUMN POLICY IF EXISTS ON acme_tpch.tpch1.customer COLUMN c_email
-  FOR ROLE analyst;
+  TO analyst;
 ```
 
-Keyed by `(role, catalog, schema, table, column)`, same `OR REPLACE`
-semantics. Mask expressions run through the same transform validator as the
+Column policies are unnamed and keyed by `(role, catalog, schema, table,
+column)`. `OR REPLACE` upserts; a plain `CREATE` on an existing key is
+refused with `ALREADY_EXISTS`. They name their role with `TO`, like row
+policies; `FOR ROLE` is refused with a hint. Mask expressions run through the same transform validator as the
 UI: one scalar expression referencing only the protected column.
 
 A plain hash of a guessable value such as an email can be reversed by
@@ -237,6 +259,7 @@ with their own PAT. See [Profile page](../operating/admin-ui.md#profile-page-reg
 SHOW ROLES;
 SHOW GRANTS FOR ROLE analyst;
 SHOW ROW POLICIES;                         -- also: ON <table> | FOR ROLE <r>
+                                           -- columns: name, role, catalog, schema, table, command, predicate
 SHOW COLUMN POLICIES FOR ROLE analyst;
 SHOW POOL GRANTS;                          -- also: FOR USER <u> | FOR GROUP <g>
 SHOW GRANTS FOR USER alice;                -- flattened effective table grants
@@ -247,6 +270,8 @@ SHOW USERS;
 and roles reached through groups), naming the granting role on each row.
 
 `SHOW ... ON <table>` matches the stored tuple exactly, wildcards included.
+In the `SHOW` statements, `FOR ROLE <r>` stays the filter's spelling; only
+the policy statements take `TO <role>`.
 
 ## Caveats
 

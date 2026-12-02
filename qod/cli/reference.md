@@ -137,8 +137,8 @@ Superuser only; see [Platform staff](../operating/platform-staff.md).
 | Command | Purpose |
 |---|---|
 | `qod role row-policy list` | List row-level security predicates on a role. |
-| `qod role row-policy create` | Add a row-level security predicate. |
-| `qod role row-policy update` | Update a row-level security predicate. |
+| `qod role row-policy create` | Add a named row-level security predicate (`--name`; `--command` `ALL`, the default, or `SELECT`, which today both filter reads). `--command INSERT`, `UPDATE` or `DELETE` and `--with-check-sql` are refused until governed writes ship. |
+| `qod role row-policy update` | Change a row policy's predicate (`--predicate-sql`), name (`--name`) or role (`--role-id`). |
 | `qod role row-policy delete` | Delete a row-level security predicate. |
 
 ## role column-policy
