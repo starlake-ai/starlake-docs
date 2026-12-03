@@ -585,7 +585,7 @@ On v6 sizes with local NVMe (`Standard_E8ds_v6`, `Standard_D8ds_v6`) the ephemer
 
 With `telemetry_destination = "azure_monitor"` (the default):
 
-- **Metrics** go to the Azure Monitor workspace through Prometheus remote write. Query them with PromQL at `prometheus_query_endpoint`, after granting yourself Monitoring Data Reader through `monitoring_reader_ids`, or add the workspace as a data source in Azure Managed Grafana and import QoD's [dashboard](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes/dashboards).
+- **Metrics** go to the Azure Monitor workspace through Prometheus remote write. Query them with PromQL at `prometheus_query_endpoint`, after granting yourself Monitoring Data Reader through `monitoring_reader_ids`, or add the workspace as a data source in Azure Managed Grafana and import QoD's [dashboard](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes/dashboards). The workspace refuses a selector without an exact metric name (`{job="quack-on-demand"}` alone fails): query a series, for example `process_uptime_seconds{job="quack-on-demand"}`, `pool_nodes` or `flightsql_sessions_active`.
 - **Logs** go to Application Insights, stored in the Log Analytics workspace:
 
   ```bash
@@ -621,7 +621,7 @@ No `terraform apply` has been run on a real Azure subscription. Unverified until
 
 What has been verified elsewhere applies to the QoD image, not to the Azure resources: on 2026-11-25 a real single-node run of the GCP twin of this stack (QoD 0.14.2) booted QoD, mounted its data disk at `/srv/qod-data`, and passed the [First use](#first-use) sequence from a laptop over FlightSQL. Treat the single-node and fleet stacks as ready for a first real apply, not as a validated production deployment.
 
-**AKS.** `terraform test` runs against mocked providers. The stack's live test, `tests/smoke.sh`, applies the stack in a subscription, runs its checks and destroys it. A run on 2026-12-02 in francecentral, with `object_storage_tier = "standard"`, proved:
+**AKS.** `terraform test` runs against mocked providers. The stack's live test, `tests/smoke.sh`, applies the stack in a subscription, runs its checks, destroys it and checks that no resource group of the stack is left. It passed on 2026-12-02 in francecentral with `object_storage_tier = "high_performance"` (a Premium block blob account), in about 25 minutes from apply to the end of teardown. Earlier runs with `standard` passed the checks through Workload Identity, the query pool, Azure Monitor and Application Insights; the failover, Pod Security and allow-list checks ran in the `high_performance` run.
 
 | Item | Result |
 |---|---|
@@ -631,7 +631,7 @@ What has been verified elsewhere applies to the QoD image, not to the Azure reso
 | Workload Identity | the query pods carry a federated token; Blob writes signed with Entra ID show in the storage account's metrics; no storage key |
 | PostgreSQL egress | narrowed to the delegated subnet |
 | Query pool | ephemeral OS disk; a pool placed with `query_pool_placement` runs there and reads its table from Blob |
-| Metrics in the Azure Monitor workspace, logs in Application Insights | checked by hand during the run: QoD series at the workspace's PromQL endpoint, QoD log rows in `AppTraces` |
+| Metrics in the Azure Monitor workspace | QoD series at the workspace's PromQL endpoint |
+| Logs in Application Insights | QoD log rows in `AppTraces` |
+| Failover, Pod Security, allow-list | queries served with one manager left; the QoD namespace passes `restricted`; a range without the client is refused at the TLS handshake |
 | Teardown | no resource group of the stack left (the stack's, its `MC_` and `MA_` groups) |
-
-That run stopped before the failover, Pod Security and allow-list checks, so those are not yet proven on this stack, and neither is the `high_performance` tier (Premium block blob).
