@@ -1,20 +1,21 @@
 ---
 id: deploy-cloud-ovhcloud
-title: "OVHcloud: single node and fleet with Terraform"
+title: "OVHcloud: single node, fleet and Managed Kubernetes with Terraform"
 sidebar_label: OVHcloud
-description: "Deploy quack-on-demand on OVHcloud Public Cloud with Terraform: one VM with managed PostgreSQL and Object Storage, or a fleet of VMs behind an Octavia load balancer, Docker under systemd, no Kubernetes."
-keywords: ["ovhcloud", "ovh public cloud", "terraform", "duckdb deployment", "managed postgresql", "object storage", "octavia", "load balancer", "fleet", "no kubernetes", "sovereign cloud"]
+description: "Deploy quack-on-demand on OVHcloud Public Cloud with Terraform: one VM with managed PostgreSQL and Object Storage, a fleet of VMs behind an Octavia load balancer, or an OVH Managed Kubernetes (MKS) cluster with the QoD Helm chart, Prometheus, Grafana and Logs Data Platform."
+keywords: ["ovhcloud", "ovh public cloud", "terraform", "duckdb deployment", "managed postgresql", "object storage", "octavia", "load balancer", "fleet", "sovereign cloud", "managed kubernetes", "mks", "kubernetes", "helm", "logs data platform", "high performance object storage"]
 ---
 
 Audience: platform engineer who deploys QoD into their own OVHcloud Public Cloud project.
-Scenario: one `terraform apply` that builds either a single QoD VM, or a fleet of VMs with two or more managers behind a load balancer, with the catalog in OVH managed PostgreSQL and the DuckLake data in OVH Object Storage.
+Scenario: one `terraform apply` that builds a single QoD VM, a fleet of VMs with two or more managers behind a load balancer, or an OVH Managed Kubernetes cluster, with the catalog in OVH managed PostgreSQL and the DuckLake data in OVH Object Storage.
 
-The OVHcloud stacks come in two shapes:
+The OVHcloud stacks come in three shapes:
 
 - **Single node**: one VM runs the QoD manager and spawns its DuckDB nodes locally (the local runtime of [Single-server production deployment](./deploy-single-server.md)).
 - **Fleet**: `worker_count` VMs each run one fleet worker (one query node), and the first `manager_count` of them also run a manager, active-active (the runtime of [Fleet deployment](./deploy-fleet.md)).
+- **Kubernetes (MKS)**: an OVH Managed Kubernetes cluster runs two managers in HA, which start one pod per query node (the runtime of [Kubernetes deployment](./deploy-kubernetes.md)), behind an Octavia load balancer.
 
-Both run the pinned `starlakeai/quack-on-demand` Docker image under systemd, on the host network. There is no Kubernetes. The Terraform lives in the `starlake-ai/qod-deployment` repository, folder [`terraform/ovhcloud/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud): `single-node/` and `fleet/` are the two stacks, `modules/` holds the provider modules they share.
+The single node and the fleet run the pinned `starlakeai/quack-on-demand` Docker image under systemd, on the host network, with no Kubernetes. The MKS stack installs the published QoD Helm chart with the shared module [`terraform/modules/qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes). The Terraform lives in the `starlake-ai/qod-deployment` repository, folder [`terraform/ovhcloud/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud): [`single-node/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud/single-node), [`fleet/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud/fleet) and [`kubernetes/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud/kubernetes) are the three stacks, `modules/` holds the provider modules they share.
 
 ## Architecture
 
@@ -157,6 +158,62 @@ The fleet always uses managed PostgreSQL and Object Storage: a node can land on 
 
 See also [Hardening](./hardening.md), [TLS](./tls.md) and [Authenticating](../connecting/authenticating.md).
 
+### Kubernetes (MKS)
+
+The stack [`terraform/ovhcloud/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud/kubernetes) creates an MKS cluster on a vRack private network, a private managed PostgreSQL and an Object Storage bucket with its own S3 user, then installs QoD with the shared module [`qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes). Metrics go to Prometheus and Grafana in the cluster. Logs go to Logs Data Platform when you give it a stream, otherwise to Loki in the cluster. The stack's [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/ovhcloud/kubernetes/README.md) is the full reference, with the [full architecture diagram](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/ovhcloud/kubernetes/architecture.svg).
+
+```diagram
+title: QoD on OVH Managed Kubernetes, with managed PostgreSQL for the catalogs, Object Storage for the DuckLake files and in-cluster telemetry
+zones:
+  vrack: {label: vRack private network, detail: "192.168.144.0/24, VLAN 144"}
+  mks: {label: MKS cluster, detail: "Free plan, GRA9", in: vrack}
+  sys: {label: System pool, detail: 1 x c3-8, in: mks}
+  query: {label: Query pool, detail: "1 x c3-32, tainted", in: mks}
+nodes:
+  clients: {label: SQL clients, detail: flightsql_allowed_cidrs, kind: client}
+  op: {label: Operator, detail: kubectl, kind: person}
+  lb: {label: Octavia load balancer, detail: [floating IP, filters the client ranges], kind: balancer, in: vrack}
+  mgr: {label: QoD managers, detail: [2 replicas, HA], kind: service, accent: true, in: sys}
+  pods: {label: Query pods, detail: [one DuckDB node each, spill on the root disk], kind: service, accent: true, in: query}
+  otel: {label: OTel Collector, detail: DaemonSet on every node, kind: metrics, in: mks}
+  prom: {label: "Prometheus, Grafana, Loki", detail: [namespace qod-telemetry, Loki without telemetry_ldp], kind: metrics, in: mks}
+  pg: {label: Managed PostgreSQL 16, detail: [private, accepts the subnet only], kind: database, in: vrack}
+  s3: {label: Object Storage bucket, detail: [io endpoint, or perf with high_performance], kind: bucket}
+  ldp: {label: Logs Data Platform, detail: [telemetry_ldp, syslog over TLS], kind: metrics, dashed: true}
+edges:
+  - "clients -> lb: 31338, 9494 Flight SQL, Quack, TLS"
+  - "lb -> mgr: from an address in the subnet"
+  - "op -> mgr: 20900 kubectl port-forward"
+  - "op -.-> prom: 3000 Grafana, kubectl port-forward"
+  - "mgr -> pods: 8080 started through the API"
+  - "mgr -> pg: catalog, TLS"
+  - "pods -> pg: catalog, TLS"
+  - "pods -> s3: 443 S3 vhost, static keys"
+  - "otel -> prom: metrics, logs"
+  - "otel -.-> ldp: 6514 logs, when set"
+```
+
+What the stack creates, with the defaults:
+
+| Part | Resources and defaults |
+|---|---|
+| Network | A vRack private network, subnet `192.168.144.0/24` (`network_cidr`), VLAN 144 (`vlan_id`), and a Public Cloud Gateway of size `s` (`gateway_model`). The stack owns them, so `terraform destroy` removes them. |
+| Cluster | MKS on that subnet, region `GRA9` (`region`), Free plan (`plan`), the latest Kubernetes (`kubernetes_version`). Canal enforces NetworkPolicy. |
+| System pool | 1 x `c3-8` (4 vCPU, 8 GB; `system_pool`): the managers, Prometheus, Grafana, and Loki without Logs Data Platform. Both managers share the node: QoD survives the loss of a manager pod, not of that node. |
+| Query pool | 1 x `c3-32` (16 vCPU, 32 GB, 400 GB root disk; `query_pool`), tainted `qod.starlake.ai/query=true:NoSchedule` and labelled `qod.starlake.ai/pool=query`. Query pods spill to the node's root disk, so the pool refuses the `-flex` and i1 flavors (50 GB root disk). |
+| Catalog | OVH managed PostgreSQL 16, plan `essential`, flavor `db1-15`, private only, databases `qod` and `postgres`. Its node goes to the datacenter of `region` (GRA for GRA9), or `db_region`. It accepts the subnet only (`ip_restrictions`). Deletion protection is on (`db_deletion_protection`). |
+| DuckLake data | A bucket in `s3_region` (`gra`), and an S3 user with keys whose policy covers that bucket only. QoD reaches it with virtual-host URLs and static keys from the `qod-s3` Secret. |
+| QoD | The QoD 0.16.1 Helm chart (`qod_version`), 2 managers in HA (`manager_replicas`), TLS on Flight SQL and Quack, the chart's and the module's NetworkPolicies. |
+| Telemetry | `ovh` (default): an OpenTelemetry Collector DaemonSet, Prometheus and Grafana with QoD's dashboard in the cluster, and Logs Data Platform or Loki for the logs. |
+
+Network and security, as the stack sets it:
+
+- **Load balancer**: Octavia, a floating IP on a VIP in the subnet. It does not keep the client IP: the pods see the load balancer's address in the subnet. `lb_snat_cidrs` therefore defaults to the subnet, so the client NetworkPolicy admits it, and `loadBalancerSourceRanges` (`flightsql_allowed_cidrs`) filters the clients at the load balancer. The trade-off: any machine in the subnet reaches 31338 and 9494 past that allow-list, so keep the subnet to this stack.
+- **PROXY protocol**: do not set `loadbalancer.openstack.org/proxy-protocol`. It carries the client IP, but QoD does not parse PROXY headers.
+- **Kubernetes API egress**: the managers reach the API at the `kubernetes` endpoint, `10.3.0.1:6443` on the Free plan, narrowed to that address on 443 and 6443.
+- **Catalog**: no public endpoint; the pods' PostgreSQL egress is narrowed to the subnet. The OVH API keeps listing the `ip_restrictions` entry as `CREATING` on a private cluster, long after the cluster is `READY`; the nodes in the subnet connect all the same.
+- **Secrets**: the S3 keys live in a Kubernetes Secret. Terraform state holds the database password, the S3 keys and the kubeconfig: keep it local and out of Git, or in an encrypted remote backend. The kubeconfig is never an output: `kubeconfig_command` reads it from the state.
+
 ## How to
 
 ### Prerequisites
@@ -167,6 +224,8 @@ See also [Hardening](./hardening.md), [TLS](./tls.md) and [Authenticating](../co
 - **OpenStack credentials in the environment**: the OpenRC file of a Public Cloud OpenStack user (`source openrc.sh`, which sets `OS_AUTH_URL`, `OS_USERNAME`, `OS_PASSWORD`, `OS_TENANT_ID` or `OS_PROJECT_ID`, `OS_REGION_NAME`).
 - **A region with the services you need.** Defaults: `region = "GRA11"` for compute, network, load balancer and database, `s3_region = "gra"` for Object Storage. Keep both in the same location. `data_volume_type` availability depends on the region.
 - **On your workstation**: an SSH key pair, `jq` for the fleet checks, and the `qod` CLI (`uv tool install qod`) for the first-use steps. No OVH CLI is needed.
+
+The MKS stack has prerequisites of its own: see [Deploy on Kubernetes (MKS)](#deploy-on-kubernetes-mks).
 
 ### Deploy a single node
 
@@ -334,6 +393,190 @@ The public IP changes (Ext-Net addresses are not stable across rebuilds; use the
 2. The bucket is created without any force-destroy option. Whether OVH refuses to delete a non-empty bucket has not been checked against a real account; if `destroy` fails on it, empty the bucket and run `destroy` again.
 3. The Block Storage volume (local modes) is destroyed with no snapshot. Take one first if you need the data.
 
+### Deploy on Kubernetes (MKS)
+
+The stack is [`terraform/ovhcloud/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud/kubernetes); its [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/ovhcloud/kubernetes/README.md) lists every variable and output, and its troubleshooting.
+
+#### MKS prerequisites
+
+- Terraform 1.12 or later, kubectl and jq.
+- An OVH Public Cloud project with a vRack (Control Panel, Public Cloud, Private Network; `GET /cloud/project/{serviceName}/vrack` answers).
+- OVH API credentials with GET, POST, PUT and DELETE on `/cloud/project/<your project>/*`, in the environment: `OVH_ENDPOINT`, `OVH_APPLICATION_KEY`, `OVH_APPLICATION_SECRET`, `OVH_CONSUMER_KEY`. The MKS stack needs no OpenStack credentials.
+- **Room in the region's quotas.** A new project's GRA9 quota is 44 GB of RAM, 34 vCPU and 8 instances, and MKS refuses a node pool that does not fit (`412 InsufficientRAMQuota`). The stack also takes 1 gateway (quota 4), and 1 load balancer and 1 floating IP per exposed Service (quotas 10 and 15).
+
+  | Node pools | RAM | vCPU | Fits 44 GB |
+  |---|---|---|---|
+  | 1 x c3-8 + 1 x c3-32 (default) | 40 GB | 20 | yes |
+  | 1 x c3-8 + 1 x c3-16 (200 GB root disk) | 24 GB | 12 | yes |
+  | 2 x c3-8 + 1 x c3-32 (managers on two machines) | 48 GB | 24 | no: raise the quota |
+  | 1 x c3-8 + 1 x b3-64 (64 GB of RAM for query pods) | 72 GB | 20 | no: raise the quota |
+
+  To keep a manager when a node goes, raise the quota (Control Panel, Public Cloud, Quota and Regions) and set `system_pool = { nodes = 2 }`.
+
+- **A region and plan.** MKS regions vary per project: `GET /cloud/project/{serviceName}/capabilities/kube/regions`. The Free plan (validated in GRA9) runs in GRA9, SBG5, DE1, UK1, WAW1 and BHS5; its nodes have a public IP, which stays their default route. The Standard plan (`plan = "standard"`, not yet validated by the stack's live test) runs in RBX-A, EU-WEST-PAR, EU-SOUTH-MIL and AP-SOUTH-MUM-1: its nodes have no public IP and egress through the gateway, and the stack gives each query node a floating IP so its S3 traffic uses the node's own bandwidth. Pair `region` and `s3_region`: GRA9 `gra`, SBG5 `sbg`, DE1 `de`, UK1 `uk`, WAW1 `waw`, BHS5 `bhs`, RBX-A `rbx`, EU-WEST-PAR `eu-west-par`, EU-SOUTH-MIL `eu-south-mil`.
+
+#### Configure and apply
+
+1. Go to the stack and write the tfvars. Keep the project id out of files:
+
+   ```bash
+   cd qod-deployment/terraform/ovhcloud/kubernetes
+   cp terraform.tfvars.example terraform.tfvars
+   export TF_VAR_service_name=<project id>
+   ```
+
+   ```hcl
+   # Who may reach Flight SQL (31338) and DuckDB Quack (9494). Empty = nobody.
+   flightsql_allowed_cidrs = ["198.51.100.0/24"]
+
+   # region              = "GRA9"
+   # plan                = "free"      # "standard" in RBX-A, EU-WEST-PAR, EU-SOUTH-MIL, AP-SOUTH-MUM-1
+   # system_pool         = { flavor = "c3-8", nodes = 1 }    # nodes = 2 once the RAM quota allows
+   # query_pool          = { flavor = "c3-32", nodes = 1 }   # never -flex: 50 GB root disk
+   # s3_region           = "gra"
+   # object_storage_tier = "standard"  # "high_performance": the perf endpoint, 1-AZ regions
+   # telemetry_ldp       = { host = "gra1.logs.ovh.com" }   # and TF_VAR_telemetry_ldp_token
+   ```
+
+   | Variable | Default | What it does |
+   |---|---|---|
+   | `service_name` | required | Public Cloud project id. |
+   | `flightsql_allowed_cidrs` | `[]` | Who reaches 31338 and 9494. Empty: nobody. |
+   | `region` / `plan` | `GRA9` / `free` | MKS region and plan. |
+   | `availability_zone` | empty | In a 3-AZ region (EU-WEST-PAR, EU-SOUTH-MIL), for example `eu-west-par-a`: both pools go there. |
+   | `system_pool` / `query_pool` | `c3-8` x 1 / `c3-32` x 1 | Node pools; see the quotas above. |
+   | `s3_region` | `gra` | Object Storage region, lower case, same location as `region`. |
+   | `object_storage_tier` | `standard` | `high_performance`: the `perf` endpoint. |
+   | `db_region` | empty | Empty: the datacenter of `region` (GRA for GRA9). |
+   | `db_flavor` / `db_version` | `db1-15` / `16` | Managed PostgreSQL flavor and version. |
+   | `db_deletion_protection` | `true` | Set `false` before `terraform destroy`. |
+   | `lb_snat_cidrs` | null (the subnet) | Address the load balancer delivers clients from. |
+   | `rest_ui_public` / `operator_cidr` | `false` / empty | Opens 20900 to `operator_cidr` through a second load balancer. |
+   | `qod_version` | `0.16.1` | QoD chart and images. |
+   | `manager_replicas` | `2` | Managers in HA mode. |
+   | `admin_password` | empty | Empty: generated; read it with `admin_password_command`. |
+   | `query_default_cpu` / `query_default_memory` | `2` / `8Gi` | Requests of a query pod that declares none. |
+   | `telemetry_destination` | `ovh` | Prometheus and Grafana in the cluster; logs to Logs Data Platform or Loki. Or `in_cluster`, `otlp`, `remote_write`, `none`. |
+   | `telemetry_ldp` | null | Logs Data Platform input, with `telemetry_ldp_token`. |
+
+2. Create the stack. It takes about 30 minutes.
+
+   ```bash
+   terraform init
+   terraform apply
+   ```
+
+   The validation runs applied in one pass. If the first apply fails in the Kubernetes or Helm resources (no host, or connection refused) because their providers read a cluster that does not exist yet, create the cluster and its node pools first, then the rest:
+
+   ```bash
+   terraform apply -target=ovh_cloud_project_kube_nodepool.system -target=ovh_cloud_project_kube_nodepool.query
+   terraform apply
+   ```
+
+**Upgrading an existing state.** In December 2026 the OVH API stopped accepting the private subnet's `pn-` network id and the lower-case bucket region the modules used to send. New applies are not affected. A state written before must be migrated once with the repository's `state-migration.jq`, for the MKS stack and for the single-node and fleet stacks alike, before any plan is applied: see [Upgrading an existing state](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/ovhcloud/README.md#upgrading-an-existing-state), which also covers recovering an empty `avnadmin` password.
+
+#### First use on MKS
+
+`kubeconfig_command` writes `./kubeconfig` (gitignored) from the Terraform state: the kubeconfig holds the cluster's admin credentials and is never an output. Then read the admin password from its Secret:
+
+```bash
+eval "$(terraform output -raw kubeconfig_command)"
+export KUBECONFIG=$PWD/kubeconfig
+kubectl -n qod get pods
+
+ADMIN_PASSWORD=$(eval "$(terraform output -raw admin_password_command)")
+```
+
+Create a tenant, a database and a pool from a manager pod. The user is `admin`.
+
+```bash
+POD=$(kubectl -n qod get pod -l app.kubernetes.io/name=quack-on-demand -o jsonpath='{.items[0].metadata.name}')
+# One pod for every call: qod login keeps its session in that pod.
+echo "$ADMIN_PASSWORD" | kubectl -n qod exec -i "$POD" -- qod login --url http://127.0.0.1:20900 --password-stdin
+kubectl -n qod exec -i "$POD" -- qod tenant create acme --display-name Acme
+kubectl -n qod exec -i "$POD" -- qod database create --tenant acme --name lake
+kubectl -n qod exec -i "$POD" -- qod pool create --tenant acme --db acme_lake --pool bi --size 1 --dual 1
+```
+
+The first query pod pulls its image: the pool answers after a minute or two. The admin UI is behind a port-forward: run `$(terraform output -raw admin_ui_command)`, then open `http://127.0.0.1:20900/ui/`.
+
+**Flight SQL.** The manager image has no ADBC driver, so `qod sql` runs on your machine. Log in through the port-forward; `qod sql` then reaches the load balancer, `lb_address`, from an address in `flightsql_allowed_cidrs`.
+
+```bash
+eval "$(terraform output -raw admin_ui_command)" &       # port-forward 20900
+sleep 3
+qod login --url http://127.0.0.1:20900 --password-stdin <<< "$ADMIN_PASSWORD"
+echo "$ADMIN_PASSWORD" | qod sql --tenant acme --pool bi --superuser "SELECT 42"
+kill %1
+```
+
+**DuckDB** connects through the load balancer on 9494 and pins the self-signed certificate:
+
+```bash
+terraform output -raw lb_address
+terraform output -raw tls_cert_pem | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
+```
+
+```sql
+ATTACH 'quack:<lb_address>:9494' AS qod (TYPE quack,
+  TOKEN 'tenant=acme&pool=bi&user=admin&password=<password>&superuser=true',
+  SSL_FINGERPRINT '<fingerprint>');
+```
+
+**Pin pools to the query nodes.** A pool runs its query pods anywhere until its cohort carries a placement. The `query_pool_placement` output is the placement of the query node pool:
+
+```bash
+terraform output -raw query_pool_placement      # the placement block
+kubectl -n qod exec "$POD" -- qod manifest export > manifest.yaml
+# under the pool, add:
+#   cohorts:
+#     - placement: <the block above>
+#       distribution: { writeonly: 0, readonly: 0, dual: 1 }
+kubectl -n qod exec -i "$POD" -- qod manifest import - < manifest.yaml
+```
+
+**Warm queries.** QoD 0.16.1 opens every query node with DuckDB's external file cache off, so a query pod reads the Parquet files from Object Storage again on every query. Only a superuser can turn the cache on, per pool, through its initSql; see [Warm queries on GCS](./deploy-cloud-gcp.md#warm-queries-on-gcs) for the command and the trade-off.
+
+#### `high_performance`: the perf endpoint
+
+| `object_storage_tier` | Endpoint | Class of the files QoD writes |
+|---|---|---|
+| `standard` | `https://s3.<s3_region>.io.cloud.ovh.net` | Standard |
+| `high_performance` | `https://s3.<s3_region>.perf.cloud.ovh.net` | High Performance |
+
+High Performance is a class of each object, not a kind of bucket: the same bucket, user and keys serve both endpoints. DuckDB sends no storage class, so the endpoint decides it: an object written through `perf` lands in High Performance, and reads back through `io` as `EXPRESS_ONEZONE`.
+
+- OVH keeps the `perf` endpoint "for backward compatibility purposes only" and recommends `io`. If OVH retires it, `high_performance` will need a client that asks for `EXPRESS_ONEZONE` through `io`, which DuckDB does not do today.
+- High Performance does not exist in eu-west-par and eu-south-mil: the plan refuses it there.
+
+#### Telemetry: Prometheus, Grafana and Logs Data Platform
+
+With `telemetry_destination = "ovh"` (the default), metrics go to Prometheus in the cluster, with Grafana and QoD's dashboard: OVH offers no metrics ingestion for customer workloads yet. Logs go to Logs Data Platform when you configure a stream, otherwise to Loki in the cluster.
+
+```bash
+$(terraform output -raw grafana_command)          # then http://127.0.0.1:3000, user admin
+eval "$(terraform output -raw grafana_password_command)"
+```
+
+The QoD dashboard is in the QoD folder. With Loki, logs are in Explore, data source Loki, label `k8s_namespace_name="qod"`. To send the logs to Logs Data Platform instead:
+
+1. Order a Logs Data Platform service in the OVHcloud Control Panel (Terraform cannot create the service itself).
+2. Create a data stream for QoD (Control Panel, or the `ovh_dbaas_logs_output_graylog_stream` resource). Copy its write token (`X-OVH-TOKEN`) and the cluster host from its connection info, for example `gra1.logs.ovh.com`.
+3. Set `telemetry_ldp = { host = "gra1.logs.ovh.com" }`, export `TF_VAR_telemetry_ldp_token=<write token>`, and apply.
+
+The collector then ships the container logs as RFC 5424 syslog over TLS (port 6514), with the token in the structured data, and Loki is not installed. Search them in your Logs Data Platform's Graylog or OpenSearch Dashboards; Grafana keeps the Prometheus data source only. For the QoD metrics themselves, see [Observability](./observability.md).
+
+#### Tear down the MKS stack
+
+```bash
+terraform apply -var db_deletion_protection=false   # with the default true
+terraform destroy
+```
+
+This deletes the catalog and every file in the bucket (the provider empties it first). Destroy goes in this order: the QoD Services, with their Octavia load balancers and floating IPs, and the namespaces; a 90-second wait so the Cinder driver deletes the released volumes; the node pools and the cluster; the database; the bucket and its user; then the gateway, the subnet and the network.
+
+A load balancer can get stuck in PROVISIONING or ERROR (an OVH-side conflict was seen during validation), and its Service then never goes: the cloud controller's finalizer cannot delete such a load balancer. Delete the load balancer and its floating IP through the OVH API or the Control Panel; the finalizer then clears by itself, and `terraform destroy` can finish. Do not remove the finalizer by hand.
+
 ### Status
 
 As of QoD 0.14.2, both OVHcloud stacks are tested with mocks only.
@@ -350,4 +593,20 @@ Not yet proven by a real apply:
 - Single node: the Block Storage device discovery, the private-mode gateway and config drive, the Docker daemon settings, the `avnadmin` password reset and the creation of the `postgres` database.
 - Fleet: Octavia `allowed_cidrs` on OVH, the floating IP on the load balancer VIP through the Public Cloud Gateway's router, the `db1-15` flavor on the `essential` plan, the HA failover of the managers in fleet mode, and the `/health` path of the health checks.
 
-The first-use sequence above was verified end to end on another cloud with the same image (Google Cloud, single node, 2026-11-25). Treat these stacks as ready for a first real apply, not as a validated production deployment.
+The first-use sequence above was verified end to end on another cloud with the same image (Google Cloud, single node, 2026-11-25). Treat the single-node and fleet stacks as ready for a first real apply, not as a validated production deployment.
+
+**MKS.** `terraform test` runs against mocked providers. The stack's live test, `tests/smoke.sh`, creates the whole stack in a real project, runs its checks, destroys everything and proves through the OVH API that nothing is left. It passed on 2026-12-02 in GRA9 (Free plan, Kubernetes v1.36.6, 1 x c3-8 + 1 x c3-32), once per `object_storage_tier`, in about 30 minutes each:
+
+| Item | `standard` | `high_performance` |
+|---|---|---|
+| Apply in one pass; query node tainted, with a 415 GB root disk | passed | passed |
+| Managers' Kubernetes API egress narrowed to `10.3.0.1/32` on 443 and 6443 | passed | passed |
+| Catalog: node in region GRA, private, `ip_restrictions` exactly the subnet | passed | passed |
+| Address the pods see behind Octavia | an address in the subnet, not the gateway's | same |
+| Flight SQL creates and counts a table, and DuckDB over Quack with TLS, through the load balancer | passed | passed |
+| Storage class of the files QoD writes | Standard | `EXPRESS_ONEZONE` (High Performance) |
+| Prometheus and Loki receive data, both Grafana data sources work, a foreign pod is refused | passed | passed |
+| Loss of a manager, allow-list refusal, client NodePorts closed on the nodes' public IPs | passed | passed |
+| Teardown: the OVH API lists nothing the run created | passed | passed |
+
+Logs Data Platform was not part of these runs. The runs also prove, live, the shared OVH modules that the single-node and fleet stacks use: the subnet on the network's OpenStack UUID, the bucket in the upper-case region, and the `avnadmin` password reset at creation. Not verified: the single-node and fleet stacks pass their OpenStack region (`GRA11`) as the database node's region, while the API lists PostgreSQL per datacenter (`GRA`, `SBG`...); the MKS stack maps its region to the datacenter for that reason, and the other two may need the same mapping.

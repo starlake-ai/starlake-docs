@@ -1,22 +1,23 @@
 ---
 id: deploy-cloud-aws
-title: "AWS: single node and fleet with Terraform"
+title: "AWS: single node, fleet and EKS with Terraform"
 sidebar_label: AWS
-description: "Deploy quack-on-demand on AWS with Terraform: one EC2 instance on RDS and S3, or a fleet of EC2 workers with active-active managers behind a Network Load Balancer."
-keywords: ["aws", "terraform", "ec2", "rds", "s3", "network load balancer", "duckdb deployment", "fleet", "single node", "no kubernetes"]
+description: "Deploy quack-on-demand on AWS with Terraform: one EC2 instance on RDS and S3, a fleet of EC2 workers with active-active managers behind a Network Load Balancer, or an EKS cluster with the QoD Helm chart, Pod Identity and CloudWatch."
+keywords: ["aws", "terraform", "ec2", "rds", "s3", "network load balancer", "duckdb deployment", "fleet", "single node", "eks", "kubernetes", "helm", "s3 express one zone", "cloudwatch", "pod identity"]
 ---
 
 Audience: platform engineer who deploys on AWS with Terraform.
-Scenario: one EC2 instance for a team or an evaluation, or a fleet of EC2 instances with two or more managers for high availability, each created with one `terraform apply`.
+Scenario: one EC2 instance for a team or an evaluation, a fleet of EC2 instances with two or more managers for high availability, or an EKS cluster, each created with one `terraform apply`.
 
-QoD runs on AWS in two shapes:
+QoD runs on AWS in three shapes:
 
 - **Single node**: one EC2 instance runs the manager, which spawns its DuckDB nodes as child processes inside its container (the local runtime).
 - **Fleet**: `worker_count` EC2 instances each run a fleet worker (one DuckDB node), and the first `manager_count` of them also run a manager, behind a Network Load Balancer.
+- **Kubernetes (EKS)**: an EKS cluster runs two managers in HA, which start one pod per DuckDB node (the Kubernetes runtime), behind a Network Load Balancer.
 
-Both shapes run the Docker image `starlakeai/quack-on-demand` under systemd, on the host network. There is no Kubernetes and nothing is built on the instances. The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws) repository, folder `terraform/aws/`: `single-node/`, `fleet/`, and the shared `modules/`.
+The single-node and fleet shapes run the Docker image `starlakeai/quack-on-demand` under systemd, on the host network, with no Kubernetes; nothing is built on the instances. The EKS shape installs the published QoD Helm chart. The Terraform lives in the [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws) repository, folder `terraform/aws/`: [`single-node/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws/single-node), [`fleet/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws/fleet), [`kubernetes/`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws/kubernetes), and the shared `modules/`. The EKS stack installs QoD with the shared module [`terraform/modules/qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes).
 
-For the runtimes themselves, see [Single-server production deployment](./deploy-single-server.md) and [Fleet deployment](./deploy-fleet.md). This page covers what the AWS stacks create and how to run them.
+For the runtimes themselves, see [Single-server production deployment](./deploy-single-server.md), [Fleet deployment](./deploy-fleet.md) and [Kubernetes deployment](./deploy-kubernetes.md). This page covers what the AWS stacks create and how to run them.
 
 ## Architecture
 
@@ -179,6 +180,64 @@ In `network_mode = "public"` the single-node security group adds no rule for a p
 
 Docker runs with `"iptables": false` and no bridge network, so it publishes nothing on its own. For the QoD-side controls, see [Hardening](./hardening.md) and [TLS](./tls.md).
 
+### Kubernetes (EKS)
+
+The stack [`terraform/aws/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws/kubernetes) creates a VPC, an EKS cluster with two node groups, RDS PostgreSQL for the catalogs and an S3 bucket for the DuckLake files, then installs QoD with the shared module [`qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes). QoD and the collector reach S3 and CloudWatch through EKS Pod Identity: no access key exists anywhere. The stack's [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/aws/kubernetes/README.md) is the full reference, with the [full architecture diagram](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/aws/kubernetes/architecture.svg).
+
+```diagram
+title: QoD on Amazon EKS, with RDS for the catalogs, S3 for the DuckLake files and CloudWatch for telemetry
+zones:
+  vpc: {label: VPC, detail: 10.42.0.0/16}
+  eks: {label: EKS cluster, detail: private subnets, in: vpc}
+  sys: {label: System node group, detail: 2 x m6i.xlarge, in: eks}
+  query: {label: Query node group, detail: "2 x r5d.2xlarge, tainted", in: eks}
+nodes:
+  clients: {label: SQL clients, detail: flightsql_allowed_cidrs, kind: client}
+  op: {label: Operator, detail: operator_cidr, kind: person}
+  api: {label: EKS API, detail: [public endpoint, operator_cidr only], kind: gateway}
+  nlb: {label: Network Load Balancer, detail: [Service qod-client, keeps the client IP], kind: balancer, in: vpc}
+  mgr: {label: QoD managers, detail: [2 replicas, HA], kind: service, accent: true, in: sys}
+  pods: {label: Query pods, detail: [one DuckDB node each, spill on NVMe RAID0], kind: service, accent: true, in: query}
+  otel: {label: OTel Collector, detail: DaemonSet on every node, kind: metrics, in: eks}
+  rds: {label: RDS PostgreSQL 16, detail: [db.t3.medium, control plane and catalogs], kind: database, in: vpc}
+  gw: {label: S3 gateway endpoints, detail: S3 and S3 Express, kind: gateway, in: vpc}
+  s3: {label: S3 bucket, detail: [DuckLake Parquet files, or S3 Express One Zone], kind: bucket}
+  cw: {label: CloudWatch, detail: [Logs, EMF metrics], kind: metrics}
+edges:
+  - "clients -> nlb: 31338, 9494 Flight SQL, Quack, TLS"
+  - "nlb -> mgr"
+  - "op -> api: 443 kubectl, port-forward 20900"
+  - "op -.-> mgr: 20900 second NLB, when rest_ui_public"
+  - "mgr -> pods: 8080 started through the API"
+  - "mgr -> rds: 5432"
+  - "pods -> rds: 5432"
+  - "pods -> gw: Pod Identity, no keys"
+  - gw -> s3
+  - "otel -> cw: Pod Identity"
+```
+
+What the stack creates, with the defaults:
+
+| Part | Resources and defaults |
+|---|---|
+| Network | VPC `10.42.0.0/16` (`vpc_cidr`), public subnets for the NLB and a NAT gateway, private subnets for the nodes and RDS, an S3 gateway endpoint. Service range `172.20.0.0/16` (`service_cidr`). |
+| Cluster | EKS 1.35 (`kubernetes_version`), authentication mode API: the identity running Terraform gets `AmazonEKSClusterAdminPolicy`, and so do `cluster_admin_arns`. Amazon VPC CNI with network policy on, CoreDNS, the EBS CSI driver, the Pod Identity agent. |
+| System node group | 2 x `m6i.xlarge` (`system_instance_type`, `system_node_count`): the managers, CoreDNS, the EBS CSI controller. |
+| Query node group | 2 x `r5d.2xlarge` (`query_instance_type`, `query_node_count`), tainted `qod.starlake.ai/query=true:NoSchedule` and labelled `qod.starlake.ai/pool=query`. At boot, nodeadm builds a RAID0 from every instance-store NVMe disk and puts the kubelet, containerd and pod logs on it, so a query pod's spill lands on NVMe. The type must have instance store (`r5d`, `m5d`, `c5d`, `i4i`...). |
+| Catalog | RDS PostgreSQL 16, `db.t3.medium` (`db_instance_class`, about 400 connections), accepting 5432 from the cluster security group only. QoD uses the RDS master user, which has `CREATEDB` through `rds_superuser`, not a true superuser. |
+| DuckLake data | `standard`: an S3 bucket, data path `s3://<bucket>/qod`. `high_performance`: an S3 Express One Zone directory bucket (see [below](#high_performance-s3-express-one-zone)). |
+| QoD | The QoD 0.16.1 Helm chart (`qod_version`), 2 managers in HA (`manager_replicas`), TLS on Flight SQL and Quack, the chart's and the module's NetworkPolicies. |
+| Telemetry | `cloudwatch` (default): an OpenTelemetry Collector DaemonSet ships metrics and logs to CloudWatch. |
+
+Security, as the stack sets it:
+
+- **EKS API**: a private endpoint for the nodes, and a public endpoint for `operator_cidr` only. No `aws-auth` ConfigMap.
+- **No keys**: three EKS Pod Identity roles, each trusting this cluster and its own namespace and service account only. QoD's role (the managers and the query pods share the `qod-quack-on-demand` service account) reaches the DuckLake bucket and nothing else. The collector's role writes to the QoD log groups only. The EBS CSI driver has its own.
+- **Instance metadata**: IMDSv2 only, hop limit 1, so no pod reaches a node's role. Query pods run user SQL.
+- **NetworkPolicies**: enforced by the Amazon VPC CNI network policy agent. The agent filters before kube-proxy's DNAT, so the managers reach the API server through the `kubernetes` Service ClusterIP on 443. Query pods also reach the Pod Identity agent, `169.254.170.23:80`. PostgreSQL egress is limited to the VPC.
+- **Load balancer**: the in-tree AWS cloud provider creates an internet-facing NLB with instance targets (the `lb_annotations` default), which keeps the client IP for the NetworkPolicy, and turns `loadBalancerSourceRanges` into rules on the cluster security group. The default Classic LB would hide the client IP and drop every client.
+- **Secrets**: the RDS password lives in Terraform state and in the `qod-postgres` Secret. Secrets are never outputs: the `*_command` outputs read them from the cluster.
+
 ## How to
 
 ### Prerequisites
@@ -200,6 +259,8 @@ curl -4 -s ifconfig.me ; echo   # your public IPv4: use it as <ip>/32 in operato
 ```
 
 There is no API to enable on AWS. The default region is `eu-west-3`.
+
+The EKS stack has prerequisites of its own: see [Deploy on Kubernetes (EKS)](#deploy-on-kubernetes-eks).
 
 ### Deploy a single node
 
@@ -434,6 +495,194 @@ Neither stack enables deletion protection on RDS or the load balancer. Before `t
    terraform destroy
    ```
 
+### Deploy on Kubernetes (EKS)
+
+The stack is [`terraform/aws/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws/kubernetes); its [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/aws/kubernetes/README.md) lists every variable and output.
+
+#### EKS prerequisites
+
+- Terraform 1.12 or later and kubectl.
+- The AWS CLI v2 on `PATH`: the Terraform kubernetes and helm providers, and kubectl, authenticate with `aws eks get-token`. Credentials come from the environment or `aws_profile`, as for the other stacks.
+- Permission to create VPC, EKS, EC2, RDS, S3, IAM and CloudWatch Logs resources.
+- Quotas in the region: "Running On-Demand Standard instances" of at least 24 vCPU with the defaults (2 x `m6i.xlarge`, 2 x `r5d.2xlarge`), and one Elastic IP for the NAT gateway.
+- One stack per `name_prefix` in an account. The IAM role names derive from it and IAM is global, so two stacks with the same prefix collide even in different regions. The single-node and fleet stacks default to the same prefix, `qod`: give each stack its own.
+
+#### Configure and apply
+
+1. Go to the stack and write the tfvars:
+
+   ```bash
+   cd qod-deployment/terraform/aws/kubernetes
+   cp terraform.tfvars.example terraform.tfvars
+   ```
+
+   ```hcl
+   region      = "eu-west-3"
+   name_prefix = "qod"
+
+   # The only public range that reaches the EKS API (Terraform, kubectl),
+   # and 20900 with rest_ui_public.
+   operator_cidr = "203.0.113.4/32"
+
+   # Who reaches Flight SQL (31338) and Quack (9494) through the NLB.
+   # Empty: no load balancer at all.
+   flightsql_allowed_cidrs = ["198.51.100.0/24"]
+
+   # Query nodes: an instance-store ("d") type, NVMe RAID0 under the kubelet.
+   query_instance_type = "r5d.2xlarge"
+   query_node_count    = 2
+
+   object_storage_tier   = "standard"     # or "high_performance": S3 Express One Zone
+   telemetry_destination = "cloudwatch"   # or "in_cluster", "otlp", "remote_write", "none"
+
+   # cluster_admin_arns = ["arn:aws:iam::111122223333:role/platform-admin"]
+   ```
+
+   | Variable | Default | What it does |
+   |---|---|---|
+   | `operator_cidr` | required | The only public range that reaches the EKS API endpoint (and 20900 with `rest_ui_public`). Run Terraform from it. |
+   | `flightsql_allowed_cidrs` | `[]` | Who reaches 31338 and 9494 through the NLB. Empty: no load balancer, nobody. |
+   | `name_prefix` | `qod` | Prefix of every name; the cluster name. |
+   | `kubernetes_version` | `1.35` | EKS version. |
+   | `vpc_cidr` / `service_cidr` | `10.42.0.0/16` / `172.20.0.0/16` | Must not overlap. |
+   | `system_instance_type` / `system_node_count` | `m6i.xlarge` / `2` | Managers, CoreDNS, the EBS CSI controller. |
+   | `query_instance_type` / `query_node_count` | `r5d.2xlarge` / `2` | Query nodes; an instance-store type. |
+   | `object_storage_tier` | `standard` | `high_performance`: S3 Express One Zone. |
+   | `express_subnet_index` | `0` | Which private subnet's AZ holds the directory bucket and the query nodes. |
+   | `bucket_force_destroy` | `false` | Let destroy delete a bucket that still holds DuckLake files. |
+   | `db_instance_class` | `db.t3.medium` | RDS class. |
+   | `db_skip_final_snapshot` | `true` | `false` keeps a final RDS snapshot at destroy. |
+   | `qod_version` | `0.16.1` | QoD chart and images. |
+   | `manager_replicas` | `2` | Managers in HA mode. |
+   | `admin_password` | empty | Empty: generated; read it with `admin_password_command`. |
+   | `rest_ui_public` | `false` | Opens 20900 to `operator_cidr` through a second NLB. |
+   | `telemetry_destination` | `cloudwatch` | `in_cluster`, `otlp`, `remote_write` or `none`. |
+   | `cloudwatch_retention_days` | `30` | Retention of the QoD log groups. |
+   | `cluster_admin_arns` | `[]` | More cluster admins, besides the identity running Terraform. |
+   | `tls_mode` | `self-signed` | `provided` with `tls_cert_pem` and `tls_key_pem`. |
+
+2. Create the stack. It takes about 20 minutes.
+
+   ```bash
+   terraform init
+   terraform apply
+   ```
+
+   If the first apply fails in the kubernetes or helm resources (the cluster's endpoint does not exist yet when Terraform plans them), create the cluster and what QoD needs on it first, then apply everything:
+
+   ```bash
+   terraform apply \
+     -target=aws_eks_node_group.system -target=aws_eks_node_group.query \
+     -target=aws_eks_addon.coredns -target=aws_eks_addon.ebs_csi \
+     -target=aws_eks_access_policy_association.admin
+   terraform apply
+   ```
+
+   Changing `service_cidr` or `name_prefix` later replaces the cluster while the kubernetes and helm providers still point at the old one: `terraform destroy` first, then apply with the new values.
+
+With the defaults in eu-west-3 the stack costs about USD 2.10 an hour (about 1,500 a month) before data transfer, S3 and CloudWatch usage, per the stack's README. The query nodes are the bulk of it: size `query_node_count` to your pools.
+
+#### First use on EKS
+
+Write a kubeconfig to its own file in the stack directory (gitignored), never to `~/.kube/config`, and read the admin password from its Secret:
+
+```bash
+eval "$(terraform output -raw kubeconfig_command)"
+export KUBECONFIG=$PWD/$(terraform output -raw cluster_name).kubeconfig
+kubectl -n qod get pods
+
+ADMIN_PASSWORD=$(eval "$(terraform output -raw admin_password_command)")
+```
+
+Create a tenant, a database and a pool from a manager pod. The user is `admin`.
+
+```bash
+POD=$(kubectl -n qod get pod -l app.kubernetes.io/name=quack-on-demand -o jsonpath='{.items[0].metadata.name}')
+# One pod for every call: qod login keeps its session in that pod.
+echo "$ADMIN_PASSWORD" | kubectl -n qod exec -i "$POD" -- qod login --url http://127.0.0.1:20900 --password-stdin
+kubectl -n qod exec -i "$POD" -- qod tenant create acme --display-name Acme
+kubectl -n qod exec -i "$POD" -- qod database create --tenant acme --name lake
+kubectl -n qod exec -i "$POD" -- qod pool create --tenant acme --db acme_lake --pool bi --size 1 --dual 1
+```
+
+The first query pod pulls its image: the pool answers after a minute or two. The admin UI is behind a port-forward: run `$(terraform output -raw admin_ui_command)`, then open `http://127.0.0.1:20900/ui/`.
+
+**Flight SQL.** The manager image has no ADBC driver, so `qod sql` runs on your machine. Log in through the port-forward; `qod sql` then reaches the NLB, `lb_address`, from an address in `flightsql_allowed_cidrs`. The NLB takes 1 to 2 minutes to resolve and pass its health checks after the first apply.
+
+```bash
+eval "$(terraform output -raw admin_ui_command)" &       # port-forward 20900
+sleep 3
+qod login --url http://127.0.0.1:20900 --password-stdin <<< "$ADMIN_PASSWORD"
+echo "$ADMIN_PASSWORD" | qod sql --tenant acme --pool bi --superuser "SELECT 42"
+kill %1
+```
+
+**DuckDB** connects through the NLB on 9494 and pins the self-signed certificate:
+
+```bash
+terraform output -raw lb_address
+terraform output -raw tls_cert_pem | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2
+```
+
+```sql
+ATTACH 'quack:<lb_address>:9494' AS qod (TYPE quack,
+  TOKEN 'tenant=acme&pool=bi&user=admin&password=<password>&superuser=true',
+  SSL_FINGERPRINT '<fingerprint>');
+```
+
+**Pin pools to the query nodes.** A pool runs its query pods anywhere, the system nodes included, until its cohort carries a placement. The `query_pool_placement` output is the placement of the query node group:
+
+```bash
+terraform output -raw query_pool_placement      # the placement block
+kubectl -n qod exec "$POD" -- qod manifest export > manifest.yaml
+# under the pool, add:
+#   cohorts:
+#     - placement: <the block above>
+#       distribution: { writeonly: 0, readonly: 0, dual: 1 }
+kubectl -n qod exec -i "$POD" -- qod manifest import - < manifest.yaml
+```
+
+**Warm queries.** QoD 0.16.1 opens every query node with DuckDB's external file cache off, so a query pod reads the Parquet files from S3 again on every query. Only a superuser can turn the cache on, per pool, through its initSql; see [Warm queries on GCS](./deploy-cloud-gcp.md#warm-queries-on-gcs) for the command and the trade-off.
+
+#### `high_performance`: S3 Express One Zone
+
+`object_storage_tier = "high_performance"` replaces the bucket with an S3 Express One Zone directory bucket, `<name>-ducklake-<suffix>--<az-id>--x-s3`, in the AZ of the private subnet `express_subnet_index`, and pins the query node group to that subnet. Managers stay in both AZs. The stack sets what S3 Express needs:
+
+- the zonal endpoint, `s3express-<az-id>.<region>.amazonaws.com`, with virtual-host style URLs (`url_style = "vhost"`): path style fails, since the endpoint has no DNS name without the bucket prefix;
+- a DuckLake data path ending in `/`, `s3://<bucket>/qod/`: a directory bucket only lists prefixes that end in `/`;
+- a gateway VPC endpoint for S3 Express on the private route tables, so that traffic skips the NAT gateway;
+- a QoD role that may only call `s3express:CreateSession` on that bucket, which authorizes every zonal operation.
+
+Caveats:
+
+- **Globs in user SQL.** In a glob, the text before the first wildcard must end in `/`. `s3://b/dir/*.parquet` and `s3://b/dir/**/*.parquet` work; `s3://b/dir/part_*.parquet` and `s3://b/t*/x.parquet` fail with `400 InvalidRequest`. DuckLake itself never sends such a prefix.
+- **One AZ.** The data lives in one AZ and is not replicated: losing the AZ loses access. Pods outside the AZ work but pay cross-AZ latency and transfer, hence the pinned query nodes.
+- **AZ support.** S3 Express One Zone is offered in some AZs only. If the bucket fails to create, try `express_subnet_index = 1`.
+- **Price.** Storage costs several times S3 Standard per GB; requests cost less. Size the tier to the hot working set.
+
+#### Telemetry: CloudWatch
+
+With `telemetry_destination = "cloudwatch"` (the default), the collector DaemonSet ships QoD's metrics as CloudWatch embedded metric format, namespace `QoD` (`cloudwatch_metrics_namespace`), and the QoD pods' logs to CloudWatch Logs, log group `/qod/<name_prefix>`, one stream per pod. The stack creates both log groups, `/qod/<name_prefix>` and `/qod/<name_prefix>/metrics`, with `cloudwatch_retention_days`, so destroy removes them. The collector signs with its own Pod Identity role, which may only create log streams and put log events in those two groups.
+
+```bash
+terraform output telemetry_console_url     # CloudWatch console links: logs and metrics
+```
+
+CloudWatch bills log ingestion per GB, and every metric and dimension set as a custom metric. The module sends an allow-list of series only (QoD's series by tenant, pool and manager; the QoD pods' CPU and memory) and drops the rest in the collector: see the module [README, "Telemetry"](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/modules/qod-kubernetes/README.md#telemetry). Metrics already sent stay in CloudWatch after destroy (AWS keeps them up to 15 months and offers no delete); they stop costing once no new data points arrive.
+
+With `in_cluster`, Prometheus, Loki and Grafana run in the cluster on gp3 volumes: `$(terraform output -raw grafana_command)`, then `http://127.0.0.1:3000`, user `admin`, password from `grafana_password_command`. For the QoD metrics themselves, see [Observability](./observability.md).
+
+#### Tear down the EKS stack
+
+```bash
+terraform destroy
+```
+
+The module's LoadBalancer Services go first, and their NLBs with them, then the cluster, RDS and the network. Before you run it:
+
+- A bucket that still holds DuckLake files makes the destroy fail, unless `bucket_force_destroy = true`. Empty it first, or set the variable and apply.
+- RDS keeps a final snapshot only with `db_skip_final_snapshot = false`.
+
 ### Status
 
 What has been validated on AWS, as of 2026-11-25:
@@ -448,4 +697,18 @@ What has been validated on AWS, as of 2026-11-25:
 | First-use sequence above | checked on a GCP single node with QoD 0.14.2, not on AWS | not run |
 | Data path of a new database | not checked on AWS | not checked |
 
-Treat both stacks as unverified on AWS until a real apply has been run end to end.
+Treat the single-node and fleet stacks as unverified on AWS until a real apply has been run end to end.
+
+The EKS stack, as of 2026-12-02. `terraform test` runs against mocked providers. The stack's live test, `tests/smoke.sh`, creates the whole stack in an account, runs its checks, destroys it and checks that nothing is left. It passed in eu-west-3 once per tier:
+
+| Item | `standard` | `high_performance` |
+|---|---|---|
+| Apply, then a second plan with no changes | passed | passed |
+| Managers ready, their API egress narrowed to the `kubernetes` ClusterIP on 443 | passed | passed |
+| NLB with the client IP: Flight SQL creates and counts a table, DuckDB over Quack with TLS | passed | passed |
+| Query node group: label, taint, NVMe RAID0 under the kubelet; a gp3 volume through the EBS CSI driver | passed | passed |
+| Pool placed on the query nodes with `query_pool_placement`, query pods signing with Pod Identity, no S3 key anywhere | passed | passed, query nodes in the directory bucket's AZ |
+| A DuckLake write lands in the bucket | S3 bucket | S3 Express One Zone directory bucket |
+| CloudWatch logs and metrics | found | found |
+| Loss of a manager, allow-list refusal, Pod Security dry run of `restricted` | passed (the managers miss only `seccompProfile`) | passed |
+| Teardown: no cluster, VPC, RDS, bucket, log group, IAM role, launch template, volume or Elastic IP left | passed | passed |
