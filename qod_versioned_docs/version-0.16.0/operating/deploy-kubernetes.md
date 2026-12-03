@@ -13,6 +13,20 @@ For single-machine development and testing, use the local backend (`runtimeType=
 
 If you have several servers but no Kubernetes cluster, the [fleet runtime](deploy-fleet.md) (`runtimeType=fleet`) runs one node per server, joined with `qod fleet join`, with the same pools, routing and HA support.
 
+## Install with Terraform
+
+The [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment) repository installs QoD on Kubernetes with one `terraform apply`, secured by default and with telemetry. Every Kubernetes stack there uses the same module, [`terraform/modules/qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes). It installs the [Helm chart](#helm-chart) with two managers in HA, TLS on Flight SQL and Quack, the client load balancer, per-port NetworkPolicies and an OpenTelemetry Collector that ships metrics and logs to the cluster or to a cloud backend. It creates nothing outside the cluster: the calling stack brings PostgreSQL, the object store and any cloud identity. See its [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/modules/qod-kubernetes/README.md) and its [architecture diagram](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/modules/qod-kubernetes/architecture.svg).
+
+| Where | Stack | What it adds around QoD | Guide |
+|---|---|---|---|
+| Your own cluster or k3s | [`terraform/onprem/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/onprem/kubernetes) | CloudNativePG and SeaweedFS in the cluster, or your own PostgreSQL and S3 store; Prometheus, Loki and Grafana in the cluster | its [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/onprem/kubernetes/README.md) |
+| AWS | [`terraform/aws/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/aws/kubernetes) | EKS, RDS, S3 or S3 Express One Zone, Pod Identity, CloudWatch | [AWS: Kubernetes (EKS)](./deploy-cloud-aws.md#kubernetes-eks) |
+| Google Cloud | [`terraform/gcp/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/gcp/kubernetes) | GKE, Cloud SQL, GCS with an optional Anywhere Cache, Cloud Monitoring and Cloud Logging | [Google Cloud: Kubernetes (GKE)](./deploy-cloud-gcp.md#kubernetes-gke) |
+| Azure | [`terraform/azure/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/azure/kubernetes) | AKS, Flexible Server, Blob Storage with Workload Identity, Azure Monitor and Application Insights | [Azure: Kubernetes (AKS)](./deploy-cloud-azure.md#kubernetes-aks) |
+| OVHcloud | [`terraform/ovhcloud/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud/kubernetes) | Managed Kubernetes (MKS), managed PostgreSQL, Object Storage, Prometheus and Grafana, Logs Data Platform | [OVHcloud: Kubernetes (MKS)](./deploy-cloud-ovhcloud.md#kubernetes-mks) |
+
+The on-prem stack also runs on a managed cluster you already have: its live test passed on fresh AKS, EKS, GKE and OVH MKS clusters, and its README lists what each one needs.
+
 ## Configure the backend
 
 Set `quack-on-demand.runtimeType=kubernetes` (or `QOD_RUNTIME_TYPE=kubernetes`) to activate the Kubernetes backend. All `k8s.*` keys are overridable via environment variables.
