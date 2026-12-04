@@ -1,7 +1,7 @@
 ---
 title: "SQL Transform Syntax: SELECT, Incremental Models, and Custom SQL in Starlake"
 description: "Write SQL transforms in Starlake using standard SELECT statements. Configure incremental models with sl_start_date/sl_end_date, document calculated columns, and use custom MERGE/INSERT with parseSQL: false."
-keywords: [starlake, sql transforms, select statement, materialization, incremental model, sl_incremental, data pipeline, parseSQL, sl_start_date, sl_end_date]
+keywords: [starlake, sql transforms, select statement, materialization, incremental model, sl_incremental, data pipeline, parseSQL, sl_start_date, sl_end_date, external tables, table database]
 ---
 
 import Head from '@docusaurus/Head';
@@ -67,6 +67,14 @@ import Head from '@docusaurus/Head';
             "@type": "Answer",
             "text": "Starlake executes the SELECT and infers the schema (types, column names) from the result. Source column documentation is automatically propagated."
           }
+        },
+        {
+          "@type": "Question",
+          "name": "How does a SQL transform read a table of another project?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Declare the table in metadata/external, with the database of its domain set to a variable such as \"{{shop_project_id}}\", and cite it as domain.table: Starlake reads it from the database that the variable gives in each environment. A literal database is ignored; cite a table of one fixed project with its three-part name."
+          }
         }
       ]
     })}
@@ -126,6 +134,54 @@ A [SQL transform](./tutorial#write-the-sql-select-statements) is a SELECT statem
 - If the target table exists, the SELECT result must match its schema.
 - If the target table does not exist, Starlake infers the schema (column names and types) from the SELECT result.
 - Column documentation from source tables propagates automatically to the target.
+
+## Table Names and Their Database
+
+Cite a table as `domain.table`, or as `table` when no other domain or task of the project has a table of that name. Before the SQL runs, Starlake writes the database in front of the name (the project, on BigQuery):
+
+- a rule of `metadata/refs.sl.yml` that matches the name comes first, and gives the database, domain and table to write;
+- otherwise, a table of a load domain, or the table of a task, gets the `database` that its domain or its task declares;
+- when none is declared, the name gets the application `database` (`SL_DATABASE`), if one is set;
+- a name written with its database, `database.domain.table`, keeps that database.
+
+On a JDBC connection, such as DuckDB or PostgreSQL, the name is written without quotes unless the connection sets `quote`: a database name there must then be a plain identifier.
+
+### Tables of Another Project
+
+A table produced by another project can be declared in `metadata/external`, with a `_config.sl.yml` per domain and a file per table, as in `metadata/load`: here, `metadata/external/shop/orders.sl.yml`. When the external domain sets its `database` with a variable, a task that cites one of its tables as `domain.table` reads it from that database:
+
+```yaml title="metadata/external/shop/_config.sl.yml"
+version: 1
+load:
+  name: "shop"
+  database: "{{shop_project_id}}"
+```
+
+```yaml title="metadata/env.sl.yml"
+version: 1
+env:
+  shop_project_id: ""
+```
+
+```yaml title="metadata/env.PROD.sl.yml"
+version: 1
+env:
+  shop_project_id: "shop-prod"
+```
+
+With `SL_ENV=PROD`, on BigQuery, `SELECT * FROM shop.orders` runs as `` SELECT * FROM `shop-prod`.`shop`.`orders` ``. Each [environment](../050-project-setup/0100.environment.mdx) gives the project it reads, and the empty value of `env.sl.yml` keeps the default database in the others.
+
+- **Only a variable is used.** A `database` written as a literal is ignored, and the table gets the default database. A literal is usually the project the table was extracted from, as `extract-bq-schema` writes it: used, it would make every environment read that project. To read a table of one fixed project, cite it with its three-part name in the SQL.
+- **Keep the quotes.** Starlake tells a variable from a literal by reading `_config.sl.yml` before rendering it. Without quotes, `{{shop_project_id}}` is not valid YAML at that point, and the database is ignored without a warning.
+- **Extracting again rewrites the domain.** `extract-bq-schema` rewrites `_config.sl.yml` with the literal project: set the variable again afterwards.
+- **An empty variable gives the default database.** Leave the variable empty in an environment where the tables are local, such as a local DuckDB environment.
+- **Declared tables win.** A load domain or a task that declares the same `domain.table` takes precedence over the external domain, and so does a rule of `refs.sl.yml`.
+- **Cite the domain.** A table cited without its domain is not looked up in `metadata/external`.
+- **Conflicting declarations.** When external domains of the same name declare the table with different databases, the table gets the default database, and a warning is logged.
+- **Unit tests.** Under `starlake test`, the database of an external domain is not written: the table is resolved as if it were not declared, and its test data sits under its domain in the test DuckDB.
+- **Every engine.** The database is written on every engine, as the `database` of a load domain is, with the quoting described above.
+
+The column lineage of `starlake site` and `starlake col-lineage` follows a table cited with its database, whether the SQL writes it so or Starlake adds it.
 
 ## Document Calculated Columns
 
@@ -250,3 +306,6 @@ SQL files are standard SQL with variables such as `{{sl_start_date}}`, resolved 
 
 ### How does schema inference work when the target table does not exist?
 Starlake executes the SELECT and infers the schema (types, column names) from the result. Source column documentation is automatically propagated.
+
+### How does a SQL transform read a table of another project?
+Declare the table in `metadata/external`, with the `database` of its domain set to a variable such as `"{{shop_project_id}}"`, and cite it as `domain.table`: Starlake reads it from the database that the variable gives in each environment. A literal `database` is ignored; cite a table of one fixed project with its three-part name.
