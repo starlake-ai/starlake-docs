@@ -17,6 +17,34 @@ If you have several servers but no Kubernetes cluster, the [fleet runtime](deplo
 
 The [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment) repository installs QoD on Kubernetes with one `terraform apply`, secured by default and with telemetry. Every Kubernetes stack there uses the same module, [`terraform/modules/qod-kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/modules/qod-kubernetes). It installs the [Helm chart](#helm-chart) with two managers in HA, TLS on Flight SQL and Quack, the client load balancer, per-port NetworkPolicies and an OpenTelemetry Collector that ships metrics and logs to the cluster or to a cloud backend. It creates nothing outside the cluster: the calling stack brings PostgreSQL, the object store and any cloud identity. See its [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/modules/qod-kubernetes/README.md) and its [architecture diagram](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/modules/qod-kubernetes/architecture.svg).
 
+```diagram
+title: The qod-kubernetes module, on any Kubernetes cluster
+zones:
+  k8s: {label: Kubernetes cluster, detail: "EKS, GKE, AKS, OVH MKS, k3s or your own"}
+  ns: {label: QoD namespace, in: k8s}
+nodes:
+  clients: {label: SQL clients, detail: Flight SQL and Quack clients, kind: client}
+  op: {label: Operator, detail: kubectl and the REST UI, kind: person}
+  api: {label: Kubernetes API, detail: 443 or 6443, kind: gateway, in: k8s}
+  lb: {label: qod-client Service, detail: [LoadBalancer or NodePort], kind: balancer, in: ns}
+  mgr: {label: QoD managers, detail: [Helm release qod, 2 replicas, HA], kind: service, accent: true, in: ns}
+  pods: {label: Query pods, detail: [one DuckDB node each, started by the managers], kind: service, accent: true, in: ns}
+  otel: {label: OTel Collector, detail: [DaemonSet on every node, metrics and logs], kind: metrics, in: k8s}
+  pg: {label: PostgreSQL, detail: [control plane and catalogs, brought by the stack], kind: database}
+  obj: {label: Object store, detail: ["S3, GCS or Azure Blob", brought by the stack], kind: bucket}
+  dest: {label: Telemetry destination, detail: ["in_cluster, otlp, remote_write", "cloudwatch, google_cloud,", "azure_monitor or ovh"], kind: metrics}
+edges:
+  - "clients -> lb: 31338, 9494 Flight SQL, Quack, TLS"
+  - "lb -> mgr"
+  - "op -> api: kubectl, port-forward 20900"
+  - "mgr -> api: creates the query pods"
+  - "mgr -> pods: 8080"
+  - "mgr -> pg: 5432"
+  - "pods -> pg: 5432"
+  - "pods -> obj: DuckLake Parquet files"
+  - "otel -> dest: telemetry_destination"
+```
+
 | Where | Stack | What it adds around QoD | Guide |
 |---|---|---|---|
 | Your own cluster or k3s | [`terraform/onprem/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/onprem/kubernetes) | CloudNativePG and SeaweedFS in the cluster, or your own PostgreSQL and S3 store; Prometheus, Loki and Grafana in the cluster | its [README](https://github.com/starlake-ai/qod-deployment/blob/main/terraform/onprem/kubernetes/README.md) |
@@ -26,6 +54,38 @@ The [`starlake-ai/qod-deployment`](https://github.com/starlake-ai/qod-deployment
 | OVHcloud | [`terraform/ovhcloud/kubernetes`](https://github.com/starlake-ai/qod-deployment/tree/main/terraform/ovhcloud/kubernetes) | Managed Kubernetes (MKS), managed PostgreSQL, Object Storage, Prometheus and Grafana, Logs Data Platform | [OVHcloud: Kubernetes (MKS)](./deploy-cloud-ovhcloud.md#kubernetes-mks) |
 
 The on-prem stack also runs on a managed cluster you already have: its live test passed on fresh AKS, EKS, GKE and OVH MKS clusters, and its README lists what each one needs.
+
+The on-prem stack, with its defaults: PostgreSQL, the S3 store and the telemetry backends all run in the cluster, and `postgres_mode` or `object_store_mode` set to `external` swaps either one for yours.
+
+```diagram
+title: QoD on k3s or your own Kubernetes cluster, with the on-prem stack's defaults
+zones:
+  k8s: {label: k3s or Kubernetes cluster}
+  qod: {label: Namespace qod, in: k8s}
+  data: {label: Namespace qod-data, in: k8s}
+  tel: {label: Namespace qod-telemetry, in: k8s}
+nodes:
+  clients: {label: SQL clients, kind: client}
+  op: {label: Operator, kind: person}
+  lb: {label: LB qod-client, detail: [k3s ServiceLB or MetalLB], kind: balancer, in: qod}
+  mgr: {label: QoD managers, detail: [2 by default, HA], kind: service, accent: true, in: qod}
+  pods: {label: Query pods, detail: [2 CPU, 8Gi by default], kind: service, accent: true, in: qod}
+  pg: {label: PostgreSQL 16, detail: [CloudNativePG, postgres_mode = bundled], kind: database, in: data}
+  s3: {label: SeaweedFS S3, detail: [object_store_mode = bundled, fast volumes with high_performance], kind: bucket, in: data}
+  otel: {label: OTel Collector, detail: [DaemonSet, scrapes /metrics on 20900], kind: metrics, in: tel}
+  prom: {label: Prometheus and Loki, detail: [9090 metrics, 3100 logs], kind: metrics, in: tel}
+  graf: {label: Grafana, detail: [QoD dashboard, port-forward 3000], kind: metrics, in: tel}
+edges:
+  - "clients -> lb: 31338, 9494 Flight SQL, Quack, TLS"
+  - "lb -> mgr"
+  - "op -.-> mgr: 20900 REST UI, port-forward or rest_ui_public"
+  - "mgr -> pods: 8080 started through the Kubernetes API"
+  - "mgr -> pg: 5432"
+  - "pods -> pg: 5432"
+  - "pods -> s3: 8333"
+  - "otel -> prom: telemetry_destination = in_cluster"
+  - "graf -> prom"
+```
 
 ## Configure the backend
 
