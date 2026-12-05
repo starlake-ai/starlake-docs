@@ -26,7 +26,7 @@ The `manifest export` / `manifest import` subcommands operate on the Postgres co
 
 ### `qod start`
 
-Boots the manager from the release uber-jar (downloaded from GitHub Releases and sha256-verified, or `--jar <path>`) with TLS cert auto-generation and the DuckDB CLI + `libduckdb` self-installed at the pinned ABI. Nodes run `qod-node`, which the jar bundles for Linux and macOS; on Windows `qod start` downloads the release's `qod-node-windows-<arch>.exe` and sets `QOD_NODE_BIN`. A Java 21+ is picked up from `JAVA_HOME`/`PATH` or auto-provisioned (Temurin 21, cached). Postgres is assumed reachable at `QOD_PG_HOST`/`QOD_PG_PORT`.
+Boots the manager from the release uber-jar (downloaded from GitHub Releases and sha256-verified, or `--jar <path>`) with TLS cert auto-generation and the DuckDB CLI + `libduckdb` self-installed at the pinned ABI. Nodes run `qod-node`, which the jar bundles for Linux and Apple Silicon macOS (an Intel Mac is refused at once: see [Intel Macs](../getting-started/install.md#intel-macs)); on Windows `qod start` downloads the release's `qod-node-windows-<arch>.exe` and sets `QOD_NODE_BIN`. A Java 21+ is picked up from `JAVA_HOME`/`PATH` or auto-provisioned (Temurin 21, cached). Postgres is assumed reachable at `QOD_PG_HOST`/`QOD_PG_PORT`.
 
 | Env var | Default | Effect |
 |---|---|---|

@@ -5,7 +5,7 @@ description: "Install QoD as a Docker image or a single jar driven by the qod CL
 keywords: ["install", "docker", "uvx", "pip install qod", "duckdb gateway"]
 ---
 
-QoD ships as a Docker image and as a single uber-jar driven by the `qod` CLI (`pip install qod`, or no install at all with `uvx`). The fastest way to evaluate it is [Demo mode](/qod/getting-started/quickstart#demo-mode-self-contained-no-postgres) via `uvx qod@latest serve --demo`. For a durable deployment, two paths are supported: Docker, and the native jar via [`qod start`](#native-jar-qod-start). Both run on **Linux, macOS, and Windows** (Windows support is experimental; see [Run on Windows](#run-on-windows) below). GitHub Releases hosts the raw jar artifacts, but you should rarely need to download one by hand - every path below fetches what it needs.
+QoD ships as a Docker image and as a single uber-jar driven by the `qod` CLI (`pip install qod`, or no install at all with `uvx`). The fastest way to evaluate it is [Demo mode](/qod/getting-started/quickstart#demo-mode-self-contained-no-postgres) via `uvx qod@latest serve --demo`. For a durable deployment, two paths are supported: Docker, and the native jar via [`qod start`](#native-jar-qod-start). Both run on **Linux, macOS, and Windows**, with two limits: on macOS the native jar needs Apple Silicon ([Intel Macs](#intel-macs) run the Docker image), and Windows support is experimental (see [Run on Windows](#run-on-windows) below). GitHub Releases hosts the raw jar artifacts, but you should rarely need to download one by hand - every path below fetches what it needs.
 
 ## Docker
 
@@ -41,7 +41,7 @@ QOD_VERSION=latest-snapshot PG_HOST=... PG_PASSWORD=*** ./scripts/docker/run-doc
 
 ## Native jar (`qod start`)
 
-`qod start` runs a real manager on your machine against your own Postgres, with no repository checkout: it downloads the release jar from GitHub Releases (verified against the published sha256), self-installs the DuckDB CLI + `libduckdb` at the pinned ABI, and launches QoD with the right settings. Every node runs `qod-node`, QoD's own executable on the official DuckDB library: the jar bundles it for Linux and macOS (x86_64, aarch64) and installs it beside the `libduckdb` it loaded, and `QOD_NODE_BIN` points the manager at another build. The manager refuses to boot without one, or on one built for another node protocol or DuckDB release.
+`qod start` runs a real manager on your machine against your own Postgres, with no repository checkout: it downloads the release jar from GitHub Releases (verified against the published sha256), self-installs the DuckDB CLI + `libduckdb` at the pinned ABI, and launches QoD with the right settings. Every node runs `qod-node`, QoD's own executable on the official DuckDB library: the jar bundles it for Linux (x86_64, aarch64) and Apple Silicon macOS and installs it beside the `libduckdb` it loaded, and `QOD_NODE_BIN` points the manager at another build. The manager refuses to boot without one, or on one built for another node protocol or DuckDB release.
 
 ### Prerequisites
 
@@ -140,6 +140,12 @@ To front a single DuckDB instance instead of the multi-tenant demo, `DEMO=minima
 ```bash
 NUKE=1 DEMO=minimal LOAD_TPCH=1 qod start
 ```
+
+### Intel Macs
+
+Intel Macs are not supported natively. On one, `qod serve`, `qod start`, `qod fleet join`, `scripts/run-jar.sh` and the manager jar itself stop at once, before downloading anything, and say to use Docker. Run QoD there with the [Docker image](#docker). Every `qod` command that talks to a manager running elsewhere keeps working: `qod login --url <manager URL>`, then `qod sql`, `qod pool list` and the rest.
+
+An Apple Silicon Mac running an x86_64 Python or Java through Rosetta looks like an Intel Mac to QoD, and is refused the same way with a message naming the fix: install `qod` with an arm64 Python, and point `JAVA_BIN` (or `JAVA_HOME`) at an arm64 Java 25 if the one on `PATH` is x86_64.
 
 ### Run on Windows
 

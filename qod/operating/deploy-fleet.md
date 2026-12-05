@@ -2,12 +2,12 @@
 id: deploy-fleet
 title: "Fleet deployment: nodes on your own servers, no Kubernetes"
 sidebar_label: Fleet (bare servers)
-description: "Run DuckDB nodes across many Linux or macOS servers, or Docker containers, without Kubernetes: servers join with qod fleet join, the manager schedules one node per server from a shared fleet."
+description: "Run DuckDB nodes across many Linux or Apple Silicon macOS servers, or Docker containers, without Kubernetes: servers join with qod fleet join, the manager schedules one node per server from a shared fleet."
 keywords: ["duckdb cluster", "bare metal", "fleet", "qod fleet join", "systemd", "launchd", "docker", "no kubernetes", "duckdb deployment"]
 ---
 
 Audience: platform engineer or DBA who has several servers (VMs or physical hosts) but no Kubernetes cluster.
-Scenario: one or more managers, a shared PostgreSQL, a shared object store, and a pool of Linux or macOS servers that each run one DuckDB node.
+Scenario: one or more managers, a shared PostgreSQL, a shared object store, and a pool of Linux or Apple Silicon macOS servers that each run one DuckDB node.
 
 ```bash
 # Manager (one host, or several under HA)
@@ -16,7 +16,7 @@ export QOD_RUNTIME_TYPE=fleet
 export QOD_FLEET_JOIN_TOKEN="$(openssl rand -hex 32)"   # keep it: every server needs it
 qod start
 
-# Every server that should run a node (Linux or macOS)
+# Every server that should run a node (Linux or Apple Silicon macOS)
 uv tool install qod            # or: pip install qod
 export QOD_FLEET_JOIN_TOKEN=<the same token>
 qod fleet join --manager https://mgr.internal [--advertise-host 10.0.3.17 ] [--name srv-07]
@@ -73,7 +73,7 @@ The manager never starts a process on a server. Each `qod fleet join` connects o
 
 ## Prerequisites
 
-- **Linux or macOS servers, or Docker containers.** `qod fleet join` is not available on Windows yet. To run servers (and the manager) as containers, see [Run servers as Docker containers](#run-servers-as-docker-containers).
+- **Linux or Apple Silicon macOS servers, or Docker containers.** `qod fleet join` is not available on Windows yet, and an Intel Mac refuses it: run the worker container there. To run servers (and the manager) as containers, see [Run servers as Docker containers](#run-servers-as-docker-containers).
 - **The `qod` CLI on every server** (`pip install qod`, or run it through `uvx qod fleet join ...`). The node runs `qod-node`, QoD's own executable, which the qod wheel bundles; the join process installs it in its cache beside the pinned `libduckdb` on first start. Pass `--qod-node-bin /path/to/qod-node` to use another build. The join process refuses (exit 2) a binary built for another node protocol, so upgrade `qod` on every server together with the manager.
 - **Shared object storage for every DuckLake data path.** A node can land on any server, so every database's `dataPath` must be an object-store URL (`s3://...`, `gs://...`, `az://...`) reachable from all servers. A local path would only exist on one of them. [Managed storage](managed-storage.md) satisfies this by construction. The servers need no storage keys of their own: the manager sends its default store's keys with each assignment (see [Object-store keys come from the manager](#object-store-keys-come-from-the-manager)).
 - **The metastore PostgreSQL reachable from every server.** Nodes attach their DuckLake catalog directly, so each server must reach the Postgres host and port of every database it may serve.
@@ -529,7 +529,7 @@ qod pool set-resources --tenant acme --db acme_sales --pool bi --cpu 2 --memory 
 Two ways to size for this:
 
 - Keep one spare server per maintenance run or merge you expect to run at the same time.
-- Set `QOD_FLEET_EPHEMERAL=local` to run these nodes on the manager host instead, on the local port range, at no fleet cost. This needs a `qod-node` on the manager host: the jar bundles one for Linux and macOS, and `QOD_NODE_BIN` names another; the manager refuses to boot without one.
+- Set `QOD_FLEET_EPHEMERAL=local` to run these nodes on the manager host instead, on the local port range, at no fleet cost. This needs a `qod-node` on the manager host: the jar bundles one for Linux and Apple Silicon macOS, and `QOD_NODE_BIN` names another; the manager refuses to boot without one.
 
 ## Security
 

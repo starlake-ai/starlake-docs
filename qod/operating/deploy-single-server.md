@@ -12,7 +12,7 @@ Scenario: one large server, multiple concurrent users, an existing PostgreSQL in
 
 > **Two ways to run one host.** Sections 0 to 8 describe the native layout: the manager runs from the `qod` CLI under systemd and spawns its nodes as child processes (the local runtime). [Section 9](#9-one-host-as-containers) describes the container layout of `deploy/host/container/`: the manager and its fleet workers as containers from one image, each with its own CPU and memory limits, under systemd. The Postgres, object store, provisioning, authentication and monitoring sections apply to both.
 
-> **Outgrowing one server but no Kubernetes?** The [fleet runtime](deploy-fleet.md) spreads the nodes over several Linux or macOS servers that join with `qod fleet join`, one node per server. The Postgres, object store, provisioning, authentication and monitoring sections of this page carry over; node sizing moves from shared-host budgets to one node per server.
+> **Outgrowing one server but no Kubernetes?** The [fleet runtime](deploy-fleet.md) spreads the nodes over several Linux or Apple Silicon macOS servers that join with `qod fleet join`, one node per server. The Postgres, object store, provisioning, authentication and monitoring sections of this page carry over; node sizing moves from shared-host budgets to one node per server.
 
 ---
 
@@ -271,10 +271,10 @@ edges:
 | Component | Requirement |
 |---|---|
 | PostgreSQL | 16+; the QoD Postgres user needs `CREATEDB` (one database is auto-created per tenant-db) |
-| OS | Linux or macOS; Windows native is experimental (PowerShell scripts), Docker on Windows requires WSL2 |
+| OS | Linux or Apple Silicon macOS (an Intel Mac runs the Docker image); Windows native is experimental (PowerShell scripts), Docker on Windows requires WSL2 |
 | `lsof`, `pgrep` | `qod stop`, and a stop of `qod start` under systemd, find the manager and its nodes with them. Without them the stop is not graceful (see [section 0.3](#03-run-the-manager-under-systemd)) |
 
-Everything else is provisioned by `qod start` itself: a Temurin 25 JRE when no 25+ JVM is present (`JAVA_BIN` forces a specific one) and the pinned DuckDB build (a system `duckdb` on PATH is deliberately ignored to avoid ABI mismatches). The nodes run `qod-node`, which the jar bundles for Linux and macOS.
+Everything else is provisioned by `qod start` itself: a Temurin 25 JRE when no 25+ JVM is present (`JAVA_BIN` forces a specific one) and the pinned DuckDB build (a system `duckdb` on PATH is deliberately ignored to avoid ABI mismatches). The nodes run `qod-node`, which the jar bundles for Linux and Apple Silicon macOS.
 
 ### 2.2 Hardware guidance
 
